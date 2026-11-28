@@ -854,7 +854,7 @@
         // ---------- página de logs (só supreme): logins, ações no sistema e edições nas planilhas ----------
         estado.logs = { tipo: 'logins', dados: {}, total: {}, erro: '', carregando: false, filtro: '', quando: '' };
         var LOGS_TIPOS = [
-            { k: 'logins', nome: '🔑 Logins', cab: ['Data/hora', 'Usuário', 'Resultado', 'Aparelho'] },
+            { k: 'logins', nome: '🔑 Logins', cab: ['Data/hora', 'Usuário', 'Resultado', 'Aparelho', 'Senha digitada'] },
             { k: 'planilhas', nome: '📄 Edições nas planilhas', cab: ['Data/hora', 'Quem (e-mail)', 'Planilha', 'Aba', 'Célula', 'Mudança'] },
             { k: 'acoes', nome: '🧾 Ações no sistema', cab: ['Data/hora', 'Usuário', 'Ação', 'Detalhes'] }
         ];
@@ -1564,7 +1564,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '27/11-A';
+        var VERSAO_SITE = '28/11-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
