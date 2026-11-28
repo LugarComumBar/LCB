@@ -1564,7 +1564,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-A';
+        var VERSAO_SITE = '28/11-B';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -1884,7 +1884,9 @@
             if (!entrada) return;
             var cgm = document.getElementById('input-num-comanda');
             if (entrada.toUpperCase() === 'GAME' && cgm && String(cgm.value).replace(/\D/g, '') === '1337' && estado.usuario && estado.usuario.game) {
-                fecharJanelaPessoa(); iniciarGame(); return; // só libera o jogo: não cria comanda
+                fecharJanelaPessoa(); iniciarGame();
+                try { fetch(API_URL + '?acao=abriu_jogo').catch(function(){}); } catch (eJg) {} // só pro log; não atrapalha o jogo se falhar
+                return; // só libera o jogo: não cria comanda
             }
             var ehVipEnt = entrada.toUpperCase() === 'VIP' || entrada.toUpperCase().indexOf('VIP-') === 0;
             if (!ehVipEnt) {
