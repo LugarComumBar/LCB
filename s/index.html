@@ -1109,6 +1109,22 @@
             if (!confirm('Imprimir ' + lista.length + ' dia(s), ' + totalComandas + ' comanda(s) no total?')) return;
             imprimirVariosDiasSeq_(lista, 0);
         }
+        // resumo (igual ao impresso em "Finalizar Dia": vendas por forma de pagamento, bar/cozinha/caixa) de 1 ou vários dias já fechados
+        function imprimirResumoFechamentos_(separadores, titulo) {
+            fetch(API_URL + '?acao=resumo_fechamentos&separadores=' + encodeURIComponent(separadores))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (!r || r.result !== 'success') { alert((r && r.error) || 'Não foi possível gerar o resumo.'); return; }
+                    imprimirHtml(htmlResumoDia({ detalhe: r.detalhe }, []), titulo);
+                })
+                .catch(function() { alert('Falha de conexão ao gerar o resumo.'); });
+        }
+        function imprimirResumoFechamento(sep) { imprimirResumoFechamentos_(sep, 'Resumo do fechamento'); }
+        function imprimirResumoPeriodo() {
+            var lista = fechamentosFiltrados();
+            if (!lista.length) { alert('Nenhum fechamento nesse período.'); return; }
+            imprimirResumoFechamentos_(lista.map(function(d) { return d.separador; }).join('||'), 'Resumo do período');
+        }
         function fechamentosPaginaHtml() {
             var F = estado.fechamentos, papel = lerConfig('papel', '80');
             var lista = fechamentosFiltrados();
@@ -1132,9 +1148,10 @@
                         '<strong>📅 ' + esc(d.data) + '</strong><small style="color:#666;">' + (d.horaFechamento ? 'fechado às ' + esc(d.horaFechamento) : '') + '</small><strong>' + esc(d.totalTexto) + '</strong>' +
                     '</div>' +
                     '<small>' + d.nComandas + ' comanda(s)</small>' +
+                    '<button onclick="alternarDetalheFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000;">' + (exp ? '🔽 Ocultar' : '▶️ Ver comandas') + '</button>' +
                     '<div style="display:flex; gap:0.5rem;">' +
-                        '<button onclick="alternarDetalheFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">' + (exp ? '🔽 Ocultar' : '▶️ Ver comandas') + '</button>' +
                         '<button onclick="imprimirTodasDoDia(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir tudo</button>' +
+                        '<button onclick="imprimirResumoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">📋 Resumo</button>' +
                     '</div>' +
                     (exp ? '<div>' + comandasHtml + '</div>' : '') +
                 '</div>';
@@ -1151,6 +1168,7 @@
                         '</select>' +
                         '<button onclick="carregarFechamentos(true)" style="background:#fff; border:2px solid #000;">🔄 Atualizar</button>' +
                         '<button onclick="imprimirFiltroFechamentos()" style="background:#facc15; border:2px solid #000;">🖨️ Imprimir deste período</button>' +
+                        '<button onclick="imprimirResumoPeriodo()" style="background:#facc15; border:2px solid #000;">📋 Resumo do período</button>' +
                     '</div>' +
                 '</div>' +
                 (F.carregando ? '<p>Carregando…</p>' : '') +
@@ -1778,7 +1796,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-M';
+        var VERSAO_SITE = '28/11-N';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
