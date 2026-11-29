@@ -87,6 +87,15 @@
         @media(min-width: 640px) { .rel-periodo-grid { grid-template-columns: repeat(3, 1fr); } }
         @media(min-width: 900px) { .rel-periodo-grid { grid-template-columns: repeat(4, 1fr); } .rel-periodo-grid2 { grid-template-columns: 1fr 1fr; } }
 
+        /* iPads/navegadores antigos (ex.: iOS 12 no iPad Air 2013) não entendem "gap" em flexbox (só
+           chegou no Safari 14.1), então tudo que usa display:flex + gap ficava colado/desalinhado
+           nesses aparelhos. Em navegadores novos essa regra nunca entra em ação (eles já têm gap de
+           verdade); só serve de reforço pros antigos. */
+        @supports not (gap: 1rem) {
+            [style*="gap:"] > * { margin: 0.25rem; }
+            .nav-buttons > * { margin: 0.25rem; }
+        }
+
         .kds-card { padding: 1rem; border-radius: 0.75rem; border: 2px solid #991b1b; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 12rem; gap: 0.5rem; background: #f472b6; color: #000; }
         .kds-card.preparando { background: #f97316; }
         .kds-card.pronto { background: #4ade80; }
@@ -138,6 +147,7 @@
             <button class="btn-dia" id="btn-dia" onclick="finalizarDia()">🏁 Finalizar Dia</button>
             <span id="info-usuario" class="sync-status" style="background:#fff;"></span>
             <button class="btn-tab" id="btn-som" onclick="alternarSom()" title="Ligar/desligar os avisos sonoros">🔔 Som</button>
+            <button class="btn-tab" id="btn-instalar" onclick="instalarApp()" style="display:none; background:#facc15;" title="Instalar este sistema como aplicativo no aparelho">📲 Instalar app</button>
             <button class="btn-tab" onclick="sair()" title="Sair deste aparelho">Sair</button>
         </div>
     </header>
@@ -738,7 +748,7 @@
         // digitando quantidade ou observação: redesenhar fecharia a lista aberta e tiraria o cursor do campo.
         function formEmUso() {
             var ae = document.activeElement;
-            return !!(ae && (ae.id === 'select-produto' || ae.id === 'busca-produto' || ae.id === 'input-qtd' || ae.id === 'input-obs' || ae.id === 'input-tel-pessoa' || ae.id === 'tel-ni' || ae.id === 'input-nome-mesa' || String(ae.className || '').indexOf('rap-campo') >= 0));
+            return !!(ae && (ae.id === 'select-produto' || ae.id === 'busca-produto' || ae.id === 'input-qtd' || ae.id === 'input-obs' || ae.id === 'input-tel-pessoa' || ae.id === 'tel-ni' || ae.id === 'input-nome-mesa' || ae.id === 'busca-comanda' || String(ae.className || '').indexOf('rap-campo') >= 0));
         }
         function renderizarSeLivre() {
             if (formEmUso()) { estado.renderAdiado = Date.now(); estado.renderPend = true; return; }
@@ -1384,6 +1394,24 @@
 
         // Clientes recorrentes (lista da aba "Clientes" da planilha): sugestões ao digitar o começo do nome
         function semAcento(t) { return String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+        // Barra de busca de comandas (Caixa/Abertas/VIP): filtra os cartões já desenhados na tela
+        // pelo texto visível (número da comanda ou nome do cliente), sem redesenhar nada — então
+        // não atrapalha quem está digitando.
+        function filtrarComandas(txt) {
+            estado.buscaComanda = txt;
+            var q = semAcento(txt);
+            var grids = document.querySelectorAll('#app-conteudo .grid-cartoes, #app-conteudo .mesas-grid');
+            for (var g = 0; g < grids.length; g++) {
+                var cards = grids[g].querySelectorAll('.mesa-card');
+                for (var i = 0; i < cards.length; i++) {
+                    var achou = !q || semAcento(cards[i].textContent).indexOf(q) >= 0;
+                    cards[i].style.display = achou ? '' : 'none';
+                }
+            }
+        }
+        function htmlBuscaComanda() {
+            return '<input type="text" id="busca-comanda" placeholder="🔎 Buscar comanda (número ou nome)" autocomplete="off" value="' + esc(estado.buscaComanda || '') + '" oninput="filtrarComandas(this.value)" style="width:100%; margin-bottom:0.75rem;">';
+        }
         function filtrarClientes(txt) {
             var q = semAcento(txt), ini = [], meio = [];
             estado.clientes.forEach(function(c) {
@@ -1564,12 +1592,45 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-B';
+        var VERSAO_SITE = '28/11-C';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
             });
         }
+        // ---------- Instalar como app (qualquer celular/tablet) ----------
+        // Android/Chrome: o navegador avisa quando dá pra instalar (beforeinstallprompt); guardamos o
+        // evento e mostramos o botão "📲 Instalar app" no cabeçalho, que então chama prompt().
+        // iPhone/iPad (Safari): não existe esse evento (a Apple não deixa instalar por código), então
+        // o botão mostra o passo a passo manual (Compartilhar → Adicionar à Tela de Início).
+        var promptInstalacao = null;
+        var EH_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+        var JA_INSTALADO = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        window.addEventListener('beforeinstallprompt', function (ev) {
+            ev.preventDefault();
+            promptInstalacao = ev;
+            mostrarBotaoInstalar();
+        });
+        window.addEventListener('appinstalled', function () { promptInstalacao = null; mostrarBotaoInstalar(); });
+        function mostrarBotaoInstalar() {
+            var b = document.getElementById('btn-instalar');
+            if (!b) return;
+            JA_INSTALADO = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+            b.style.display = (!JA_INSTALADO && (promptInstalacao || EH_IOS)) ? '' : 'none';
+        }
+        function instalarApp() {
+            if (promptInstalacao) {
+                promptInstalacao.prompt();
+                promptInstalacao.userChoice.then(function () { promptInstalacao = null; mostrarBotaoInstalar(); });
+                return;
+            }
+            if (EH_IOS) {
+                alert('Para instalar no iPhone/iPad:\n\n1. Toque no ícone de Compartilhar (o quadrado com a seta ⬆️) na barra do Safari.\n2. Escolha "Adicionar à Tela de Início".\n3. Toque em "Adicionar".\n\nDepois disso o sistema abre direto como um aplicativo, sem precisar do Safari.');
+                return;
+            }
+            alert('Este navegador já deve ter instalado o app, ou peça para abrir pelo menu do navegador (⋮) e escolher "Instalar aplicativo" / "Adicionar à tela inicial".');
+        }
+        mostrarBotaoInstalar();
         function atualizarRotuloVersao() {
             var r = document.getElementById('rotulo-versao');
             if (r) r.textContent = 'site v' + VERSAO_SITE + (estado.usuario ? ' · script ' + (estado.versao || '?') : '');
@@ -2085,8 +2146,10 @@
                             linhasAb += '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
                                 '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
                                 (ia.statusPreparo === 'entregue'
-                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'pendente\')" title="Voltar para pendente" style="background:#fff; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">↩</button>'
-                                    : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ Entregue</button>') + '</span>' +
+                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ ENTREGUE</button>'
+                                    : (ia.statusPreparo === 'pronto'
+                                        ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#ef4444; color:#fff; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">🔴 ENTREGAR</button>'
+                                        : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ Entregue</button>')) + '</span>' +
                                 '</div>';
                         }
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
@@ -3016,9 +3079,11 @@
                     var blocoStatus = ehCx
                         ? '<span class="badge" style="background:' + corStatus(cxEntregue ? 'entregue' : 'pendente') + '; margin-top:2px; display:inline-block;">CAIXA: ' + (cxEntregue ? 'ENTREGUE' : 'LIBERAR AGORA') + '</span>'
                         : '<span class="badge" style="background:' + corStatus(stPreparo) + '; margin-top:2px; display:inline-block;">Status: ' + stPreparo.toUpperCase() + '</span>';
-                    var botaoCx = ehCont() ? '' : (!cxEntregue
-                        ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✔ Entregue</button>'
-                        : '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'pendente\')" title="Voltar para pendente" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem;">↩ Pendente</button>');
+                    var botaoCx = ehCont() ? '' : (cxEntregue
+                        ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✅ ENTREGUE</button>'
+                        : (!ehCx && stPreparo === 'pronto'
+                            ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#ef4444; color:#fff; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">🔴 ENTREGAR</button>'
+                            : '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✔ Entregue</button>'));
                     listaHtml += '<div class="item-row">' +
                         '<div><strong>' + item.qnt + 'x ' + esc(item.produto) + '</strong> ' + (item.teste ? etiquetaTeste() : '') + '<br>' +
                         '<small>Preço: ' + brl(item.preco) + ' | Subtotal: ' + brl(subtotal) + '</small>' + htmlObs(item.obs, false) + '<br>' + blocoStatus + '</div>' +
@@ -3152,11 +3217,13 @@
 
                     main.innerHTML = '<div class="grid-caixa">' +
                         '<div><div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-bottom:1rem;"><button onclick="novaComanda()" style="background:#facc15; border:2px solid #000;">+ Nova comanda</button><button onclick="vendaRapida()" style="background:#fff; border:2px solid #000;">🛒 Venda rápida</button></div>' +
+                        htmlBuscaComanda() +
                         ((mesasHtml || pessoasHtml) ? '<div class="grid-cartoes">' + mesasHtml + pessoasHtml + '</div>' : '<p style="color:#000; font-size:0.9rem;">Nenhuma comanda aberta. Use "+ Nova comanda" (digite o número da comanda) para começar.</p>') +
                         (vipHtml ? '<h2 style="color:#000; margin: 1.5rem 0 0.5rem;">⭐ VIP (conta mensal)</h2><p style="color:#000; font-size:0.8rem; margin-bottom:0.75rem;">Não entram no fechamento do dia nem no "Encerrar todas".</p><div class="grid-cartoes">' + vipHtml + '</div>' : '') +
                         '</div>' +
                         lateral +
                     '</div>';
+                    if (estado.buscaComanda) filtrarComandas(estado.buscaComanda);
                 } else if (estado.abaAtiva === 'abertas') {
                     var abertasTodas = todasMesas().filter(function(m) { return m.status === 'ocupada' && m.itens.length > 0; });
                     var vipLista = abertasTodas.filter(function(m) { return m.vip; });
@@ -3178,9 +3245,11 @@
                             '<h2 style="color:#000;">📋 Comandas abertas: ' + abertasLista.length + ' | ' + brl(totalAbertas) + '</h2>' +
                             (ehCont() ? '' : '<button onclick="encerrarTodas()" style="background:#f87171; border:2px solid #000;"' + (abertasLista.length === 0 ? ' disabled' : '') + '>🔒 Encerrar todas (senha)</button>') +
                         '</div>' +
+                        htmlBuscaComanda() +
                         (abHtml ? '<div class="grid-cartoes">' + abHtml + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhuma comanda em aberto.</p>') +
                         (vipAbHtml ? '<h2 style="color:#000; margin: 1.5rem 0 0.5rem;">⭐ VIP em aberto: ' + vipLista.length + '</h2><p style="color:#000; font-size:0.875rem; font-weight:normal; margin-bottom:0.25rem;">Total: ' + brl(totalVipAb) + '</p><p style="color:#000; font-size:0.8rem; margin-bottom:0.75rem;">Contas mensais: não entram no "Encerrar todas" nem no fechamento do dia.</p><div class="grid-cartoes">' + vipAbHtml + '</div>' : '') +
                     '</div>' + lateralAb + '</div>';
+                    if (estado.buscaComanda) filtrarComandas(estado.buscaComanda);
                 } else if (estado.abaAtiva === 'vip') {
                     var vipsAb = todasMesas().filter(function(m) { return m.vip && m.status === 'ocupada'; });
                     var vipsHtml = '', totVips = 0;
