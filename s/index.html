@@ -1247,14 +1247,21 @@
         }
         function produtosPaginaHtml() {
             var U = estado.produtosUi, lista = produtosFiltrados();
+            var cabecalho = '<div style="display:flex; align-items:center; gap:0.5rem; padding:0.35rem 0.5rem; border-bottom:2px solid #000; font-size:0.7rem; font-weight:bold; color:#666; text-transform:uppercase; letter-spacing:0.02em;">' +
+                '<div style="flex:1 1 9rem; min-width:7rem;">Produto</div>' +
+                '<span style="min-width:4.2rem;">Destino</span>' +
+                '<span style="min-width:3.6rem; text-align:right;">Preço</span>' +
+                '<span style="min-width:10.5rem;">Estoque</span>' +
+            '</div>';
             var linhas = lista.map(function(p, idx) {
                 var k = 'p' + idx, salvando = !!U.salvando[p.nome];
-                return '<div class="mesa-card" style="height:auto; gap:0.4rem; cursor:default;">' +
-                    '<div style="display:flex; justify-content:space-between; gap:0.5rem;"><strong>' + esc(p.nome) + '</strong><span>' + brl(p.preco) + '</span></div>' +
-                    '<small>' + esc(p.destino || 'BAR') + '</small>' +
-                    '<div style="display:flex; gap:0.5rem; align-items:center;">' +
-                        '<label style="flex:1;">Estoque: <input id="prod-est-' + k + '" data-k="' + k + '" type="number" min="0" step="1" value="' + Number(p.estoque || 0) + '" style="width:100%;"></label>' +
-                        '<button data-k="' + k + '" onclick="salvarEstoqueProduto(\'' + esc(p.nome).replace(/'/g, "\\'") + '\', this)" style="background:#fff; border:2px solid #000;"' + (salvando ? ' disabled' : '') + '>' + (salvando ? '…' : '💾 Salvar') + '</button>' +
+                return '<div style="display:flex; align-items:center; gap:0.5rem; padding:0.4rem 0.5rem; border-bottom:1px solid #eee; flex-wrap:wrap; color:#000;">' +
+                    '<div style="flex:1 1 9rem; min-width:7rem; font-weight:bold;">' + esc(p.nome) + '</div>' +
+                    '<span style="min-width:4.2rem; font-size:0.7rem; font-weight:bold; color:#666; background:#f3f4f6; border-radius:0.3rem; padding:0.15rem 0.4rem; text-align:center; white-space:nowrap;">' + esc(p.destino || 'BAR') + '</span>' +
+                    '<span style="min-width:3.6rem; text-align:right; font-weight:600;">' + brl(p.preco) + '</span>' +
+                    '<div style="min-width:10.5rem; display:flex; gap:0.4rem; align-items:center;">' +
+                        '<input id="prod-est-' + k + '" data-k="' + k + '" type="number" min="0" step="1" value="' + Number(p.estoque || 0) + '" style="width:4.2rem; margin:0;">' +
+                        '<button data-k="' + k + '" onclick="salvarEstoqueProduto(\'' + esc(p.nome).replace(/'/g, "\\'") + '\', this)" style="background:#fff; border:2px solid #000; padding:0.3rem 0.6rem; margin:0; min-height:0;"' + (salvando ? ' disabled' : '') + '>' + (salvando ? '…' : '💾') + '</button>' +
                     '</div>' +
                 '</div>';
             }).join('');
@@ -1284,7 +1291,7 @@
                     '</div>' +
                 '</div>' +
                 formNovo +
-                (lista.length ? '<div class="mesas-grid">' + linhas + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhum produto encontrado.</p>') +
+                (lista.length ? '<div style="background:#fff; border:2px solid #000; border-radius:0.5rem; overflow:hidden;">' + cabecalho + linhas + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhum produto encontrado.</p>') +
             '</div>';
         }
         function relPeriodoRotuloData(chaveYMD) { var p = chaveYMD.split('-'); return p[2] + '/' + p[1]; }
@@ -1907,7 +1914,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-P';
+        var VERSAO_SITE = '29/11-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3575,6 +3582,13 @@
                 for (var i = 0; i < els.length; i++) sc.push([els[i], els[i].scrollTop]);
                 var wy = window.pageYOffset || 0;
             } catch (e) {}
+            // preserva o foco e a posição do cursor de um campo de texto que esteja sendo digitado
+            // (sem isso, qualquer redesenho a cada tecla tira o foco e obriga a clicar de novo no campo)
+            var focoId = null, focoIni = null, focoFim = null;
+            try {
+                var afEl = document.activeElement;
+                if (afEl && afEl.id) { focoId = afEl.id; try { focoIni = afEl.selectionStart; focoFim = afEl.selectionEnd; } catch (eSel) {} }
+            } catch (e) {}
             renderizarBase();
             try {
                 var els2 = document.querySelectorAll('.lista-itens, .painel-lateral, #app-conteudo');
@@ -3585,6 +3599,15 @@
                 }
                 if (wy) window.scrollTo(0, wy);
             } catch (e) {}
+            if (focoId) {
+                try {
+                    var focoEl = document.getElementById(focoId);
+                    if (focoEl && focoEl !== document.activeElement) {
+                        focoEl.focus();
+                        if (focoIni !== null && focoFim !== null && focoEl.setSelectionRange) { try { focoEl.setSelectionRange(focoIni, focoFim); } catch (eSel2) {} }
+                    }
+                } catch (e) {}
+            }
         }
         function renderizarBase() {
             try {
