@@ -156,26 +156,35 @@
                     }
                     return null;
                 }
-                function coordLocal(ev) {
+                function coordLocal(clientX, clientY) {
                     var r = svg.getBoundingClientRect();
-                    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+                    return { x: clientX - r.left, y: clientY - r.top };
                 }
-                svg.addEventListener('pointerdown', function (ev) {
+                // Pega a posição tanto de mouse quanto de toque — necessário porque "Pointer Events" (usado antes
+                // aqui) só existe a partir do Safari 13/iOS 13, e o iPad Air 2013 trava no iOS 12.5.8 pra sempre:
+                // com só pointerdown/pointermove/pointerup, o padrão de pontos nunca respondia ao toque nesse
+                // aparelho e ninguém conseguia passar da 1ª tela do gate (por isso "não consegue logar").
+                function posDoEvento(ev) {
+                    if (ev.touches && ev.touches.length) return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+                    if (ev.changedTouches && ev.changedTouches.length) return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+                    return { x: ev.clientX, y: ev.clientY };
+                }
+                function iniciar(ev) {
                     if (travado) return;
                     msg.textContent = '';
-                    var c = coordLocal(ev), id = pontoEm(c.x, c.y);
+                    var p = posDoEvento(ev), c = coordLocal(p.x, p.y), id = pontoEm(c.x, c.y);
                     ativos = id ? [id] : [];
                     desenhando = true;
                     desenhar(ativos, null);
                     ev.preventDefault();
-                });
-                svg.addEventListener('pointermove', function (ev) {
+                }
+                function mover(ev) {
                     if (!desenhando || travado) return;
-                    var c = coordLocal(ev), id = pontoEm(c.x, c.y);
+                    var p = posDoEvento(ev), c = coordLocal(p.x, p.y), id = pontoEm(c.x, c.y);
                     if (id && ativos.indexOf(id) < 0) ativos.push(id);
                     desenhar(ativos, c);
                     ev.preventDefault();
-                });
+                }
                 function soltar(ev) {
                     if (!desenhando || travado) return;
                     desenhando = false;
@@ -194,8 +203,13 @@
                         }
                     });
                 }
-                svg.addEventListener('pointerup', soltar);
-                svg.addEventListener('pointerleave', soltar);
+                svg.addEventListener('mousedown', iniciar);
+                svg.addEventListener('mousemove', mover);
+                window.addEventListener('mouseup', soltar);
+                svg.addEventListener('touchstart', iniciar, { passive: false });
+                svg.addEventListener('touchmove', mover, { passive: false });
+                svg.addEventListener('touchend', soltar, { passive: false });
+                svg.addEventListener('touchcancel', soltar, { passive: false });
             }
 
             // ---------- tela 2: e-mail + senha ----------
