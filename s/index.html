@@ -353,6 +353,7 @@
             abaAtiva: 'caixa',
             mesaSelecionadaId: null,
             produtoSelecionadoCache: '',
+            buscaProdutoCache: '',
             quantidadeCache: 1,
             pedidosGlobais: [],
             pendentes: [],
@@ -731,6 +732,8 @@
                 var sel = document.getElementById('select-produto');
                 var qtd = document.getElementById('input-qtd');
                 if (sel) estado.produtoSelecionadoCache = sel.value; // inclui "em branco"
+                var buscaP = document.getElementById('busca-produto');
+                if (buscaP) estado.buscaProdutoCache = buscaP.value;
                 if (qtd && qtd.value) estado.quantidadeCache = qtd.value;
                 var obsEl = document.getElementById('input-obs');
                 if (obsEl) estado.obsCache = obsEl.value;
@@ -1386,6 +1389,7 @@
             var alvoSel = acharMesa(id);
             estado.mesaSelecionadaId = alvoSel ? alvoSel.id : id;
             estado.produtoSelecionadoCache = ''; // ao abrir uma comanda, o produto começa em branco
+            estado.buscaProdutoCache = '';
             estado.obsCache = '';
             estado.quantidadeCache = 1;
             estado.telCache = '';
@@ -1507,23 +1511,42 @@
             fetch(API_URL + '?acao=cliente_obs&nome=' + encodeURIComponent(nome) + '&tel=' + encodeURIComponent(String(tel || '').replace(/\D/g, '')) + '&obs=' + encodeURIComponent(obs))
                 .then(function(res) { return res.json(); }).then(function(r) { if (!r || r.result !== 'success') falha(r && r.error); }).catch(function() { falha(''); });
         }
+        // lista de produtos disponíveis (sem esgotados), sempre a partir do CARDAPIO atual — nunca de um cache
+        // antigo de <option> do DOM, que podia ficar fora de sincronia com o que a pessoa estava digitando.
+        function opcoesProdutoDados() {
+            var lista = [];
+            for (var c = 0; c < CARDAPIO.length; c++) {
+                var p = CARDAPIO[c];
+                var disp = estoqueDisponivel(p.nome);
+                if (disp <= 0) continue;
+                var est = estiloTipo(p.tipo);
+                lista.push({ nome: p.nome, bg: est.bg, texto: est.ico + p.nome + ' - ' + brl(p.preco) + ' - ' + disp + ' un' });
+            }
+            return lista;
+        }
+        // monta o HTML das <option> já filtradas pelo texto buscado (busca por parte do nome, sem acento)
+        function opcoesProdutoHtml(buscaTexto, selecionado) {
+            var q = semAcento(buscaTexto || ''), achou = 0, html = '';
+            var lista = opcoesProdutoDados();
+            for (var i = 0; i < lista.length; i++) {
+                var it = lista[i];
+                if (q && semAcento(it.texto).indexOf(q) < 0) continue;
+                achou++;
+                html += '<option value="' + esc(it.nome) + '" style="background-color:' + it.bg + '; color:#000;"' + (it.nome === selecionado ? ' selected' : '') + '>' + esc(it.texto) + '</option>';
+            }
+            if (q && !achou) html = '<option value="">Nenhum produto encontrado</option>';
+            else if (!q) html = '<option value=""' + (selecionado ? '' : ' selected') + '>— Selecione o produto —</option>' + html;
+            if (!CARDAPIO_OK) html = '<option value="">⏳ Carregando produtos da planilha...</option>';
+            return { html: html, achou: achou };
+        }
         // busca de produto: digite parte do nome e a lista mostra só os equivalentes (o 1º já fica selecionado)
         function buscaProduto(inp, selId) {
             var sel = document.getElementById(selId); if (!sel) return;
-            var i, o;
-            if (!sel._todas) { sel._todas = []; for (i = 0; i < sel.options.length; i++) { o = sel.options[i]; sel._todas.push({ v: o.value, t: o.text, s: o.getAttribute('style') || '' }); } }
-            var q = semAcento(inp.value), achou = 0, html = [];
-            sel.innerHTML = '';
-            for (i = 0; i < sel._todas.length; i++) {
-                var it = sel._todas[i];
-                if (q ? (!it.v || semAcento(it.t).indexOf(q) < 0) : false) continue;
-                if (q && !it.v) continue;
-                o = document.createElement('option'); o.value = it.v; o.text = it.t; if (it.s) o.setAttribute('style', it.s);
-                sel.appendChild(o); if (it.v) achou++;
-            }
-            if (q && !achou) { o = document.createElement('option'); o.value = ''; o.text = 'Nenhum produto encontrado'; sel.appendChild(o); }
+            var q = semAcento(inp.value);
+            var r = opcoesProdutoHtml(inp.value, '');
+            sel.innerHTML = r.html;
             sel.selectedIndex = 0;
-            sel.size = (q && achou > 1) ? Math.min(achou, 6) : 1;
+            sel.size = (q && r.achou > 1) ? Math.min(r.achou, 6) : 1;
         }
         // próximo número da comanda (zera a cada dia: a planilha só traz o dia atual). tipo 'VR' = venda rápida, '' = pessoa
         function proximoNumero(tipo) {
@@ -1603,7 +1626,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-F';
+        var VERSAO_SITE = '28/11-G';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -1725,6 +1748,7 @@
             var v = estado.vr; if (!v) return;
             var s = document.getElementById('vr-produto'), q = document.getElementById('vr-qtd'), o = document.getElementById('vr-obs');
             if (s) v.sel = s.value; if (q) v.qtd = q.value; if (o) v.obs = o.value;
+            var bp1 = document.getElementById('vr-busca'); if (bp1) v.busca = bp1.value;
             var n1 = document.getElementById('vr-nome'), t1 = document.getElementById('vr-tel'), ni1 = document.getElementById('vr-ni');
             if (ni1) v.ni = ni1.checked;
             if (n1) v.nome = n1.value; if (t1) v.tel = t1.value;
@@ -1763,7 +1787,7 @@
         }
         function vrTotal() { return (estado.vr ? estado.vr.itens : []).reduce(function(t, i) { return t + i.qnt * i.preco; }, 0); }
         function vendaRapida() {
-            estado.vr = { itens: [], forma: '', sel: '', qtd: 1, obs: '', nome: '', tel: '', recebido: '', ni: false, completo: false, confirmando: null, enviando: false };
+            estado.vr = { itens: [], forma: '', sel: '', busca: '', qtd: 1, obs: '', nome: '', tel: '', recebido: '', ni: false, completo: false, confirmando: null, enviando: false };
             var el = document.createElement('div');
             el.id = 'janela-vr';
             el.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:50; padding:1rem; overflow:auto;';
@@ -1778,12 +1802,9 @@
         function vrDesenhar() {
             var el = document.getElementById('janela-vr'), v = estado.vr;
             if (!el || !v) return;
-            var opc = '<option value=""' + (v.sel ? '' : ' selected') + '>— Selecione o produto —</option>' +
-                CARDAPIO.filter(function(p) { return (Number(p.estoque) || 0) > 0; }).map(function(p) {
-                    var est = estiloTipo(p.tipo);
-                    return '<option value="' + esc(p.nome) + '" style="background-color:' + est.bg + '; color:#000;"' + (v.sel === p.nome ? ' selected' : '') + '>' + est.ico + esc(p.nome) + ' - ' + brl(p.preco) + '</option>';
-                }).join('');
-            if (!CARDAPIO_OK) opc = '<option value="">⏳ Carregando produtos da planilha...</option>';
+            var rVrProd = opcoesProdutoHtml(v.busca, v.sel);
+            var opc = rVrProd.html;
+            var sizeVrAttr = (semAcento(v.busca || '') && rVrProd.achou > 1) ? ' size="' + Math.min(rVrProd.achou, 6) + '"' : '';
             var obsAtualHtml = htmlObsSimilar(v.nome, v.obsCli);
             var itens = v.itens.map(function(i, k) {
                 return '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.4rem 0; border-bottom:1px solid rgba(0,0,0,0.25);">' +
@@ -1802,7 +1823,7 @@
                 '<div style="background:#ef4444; border-radius:0.5rem; padding:0.75rem; margin-bottom:0.6rem;"><div id="vr-obs-atual">' + obsAtualHtml + '</div>' +
                     '<label style="font-size:0.75rem;">Obs. do cliente (ex.: boné vermelho, camisa xadrez) — soma ao que já existe</label><input type="text" id="vr-obscli" maxlength="80" autocomplete="off" value="' + esc(v.obsCli || '') + '" placeholder="Opcional" style="width:100%; margin:0.2rem 0 0;" oninput="mostrarObsCliente(estado.vr ? estado.vr.nome : \'\', \'vr-obs-atual\')"></div>' +
                 '<div style="background:#ef4444; border-radius:0.5rem; padding:0.75rem; margin-bottom:0.6rem;">' +
-                    '<label style="font-size:0.75rem;">SELECIONAR PRODUTO</label><input type="text" id="vr-busca" placeholder="🔍 Digite para buscar o produto..." autocomplete="off" oninput="buscaProduto(this, \'vr-produto\')" style="width:100%; margin:0.2rem 0 0.3rem;"><select id="vr-produto" onchange="if(this.size>1)this.size=1;" style="width:100%; margin:0.2rem 0 0.4rem;">' + opc + '</select>' +
+                    '<label style="font-size:0.75rem;">SELECIONAR PRODUTO</label><input type="text" id="vr-busca" placeholder="🔍 Digite para buscar o produto..." autocomplete="off" value="' + esc(v.busca || '') + '" oninput="estado.vr.busca = this.value; buscaProduto(this, \'vr-produto\')" style="width:100%; margin:0.2rem 0 0.3rem;"><select id="vr-produto" onchange="if(this.size>1)this.size=1;"' + sizeVrAttr + ' style="width:100%; margin:0.2rem 0 0.4rem;">' + opc + '</select>' +
                     '<label style="font-size:0.75rem;">Qtd Solicitada:</label><input type="number" id="vr-qtd" min="1" value="' + esc(String(v.qtd)) + '" style="width:100%; margin:0.2rem 0 0.4rem; text-align:center;">' +
                     '<label style="font-size:0.75rem;">Observação:</label><input type="text" id="vr-obs" maxlength="60" value="' + esc(v.obs || '') + '" placeholder="Opcional" style="width:100%; margin:0.2rem 0 0.5rem;">' +
                     '<button type="button" onclick="vrAdicionar()" style="width:100%; background:#facc15; border:2px solid #000;">Lançar Pedido</button></div>' +
@@ -1847,7 +1868,7 @@
             var jaNoCarrinho = v.itens.filter(function(i) { return i.produto === prod.nome; }).reduce(function(t, i) { return t + i.qnt; }, 0);
             if (qtd + jaNoCarrinho > estoqueDisponivel(prod.nome)) { vrErro('Estoque insuficiente de ' + prod.nome + ': restam ' + (estoqueDisponivel(prod.nome) - jaNoCarrinho) + '.'); return; }
             v.itens.push({ produto: prod.nome, qnt: qtd, preco: prod.preco, obs: limparObs(v.obs) });
-            v.sel = ''; v.qtd = 1; v.obs = '';
+            v.sel = ''; v.busca = ''; v.qtd = 1; v.obs = '';
             vrDesenhar();
         }
         function vrRemover(k) { var v = estado.vr; if (!v || v.enviando) return; vrForm(); v.itens.splice(k, 1); vrDesenhar(); }
@@ -2266,13 +2287,16 @@
             // volta o formulário ao padrão: primeiro produto da lista e quantidade 1
             if (!ov) {
                 estado.produtoSelecionadoCache = '';
+                estado.buscaProdutoCache = '';
                 estado.quantidadeCache = 1;
                 estado.obsCache = '';
                 var obsForm = document.getElementById('input-obs');
                 if (obsForm) obsForm.value = '';
                 var selForm = document.getElementById('select-produto');
                 var qtdForm = document.getElementById('input-qtd');
-                if (selForm) { selForm.value = ''; selForm.selectedIndex = 0; }
+                var buscaForm = document.getElementById('busca-produto');
+                if (selForm) { selForm.value = ''; selForm.selectedIndex = 0; selForm.size = 1; }
+                if (buscaForm) buscaForm.value = '';
                 if (qtdForm) qtdForm.value = 1;
             }
 
@@ -2886,9 +2910,9 @@
             return '<svg width="18" height="18" viewBox="0 0 24 24" style="vertical-align:-3px; margin-right:4px;"><rect x="3" y="1" width="2.6" height="22" fill="#7f1d1d"/><path d="M5.6 2h15l-4 5.5 4 5.5h-15z" fill="#dc2626"/></svg>';
         }
         function clienteDaMesaAberta(m) {
-            // nome em destaque: mesmo tamanho do cabeçalho, negrito; amarelo no cartão vermelho,
+            // nome em destaque: mesmo tamanho do cabeçalho, negrito; preto no cartão vermelho,
             // vermelho no cartão amarelo (pendente de entrega) — sempre contrastando com o fundo
-            var corNome = mesaTemPendenteEntrega(m) ? '#b91c1c' : '#facc15';
+            var corNome = mesaTemPendenteEntrega(m) ? '#b91c1c' : '#000';
             if (m && m.pessoa && !m.vip) {
                 var pq = partesPessoa(m.nome), nq = String(pq.nome).replace(/^VR - /, '');
                 if (!pq.num || !nq) return '';
@@ -3139,20 +3163,9 @@
                 }
             }
 
-            var opcoesHtml = '';
-            for (var c = 0; c < CARDAPIO.length; c++) {
-                var pItem = CARDAPIO[c];
-                var esgotado = estoqueDisponivel(pItem.nome) <= 0;
-                if (esgotado) continue; // estoque 0 na planilha: não aparece no site
-                var selecionadoAttr = (pItem.nome === estado.produtoSelecionadoCache) ? 'selected' : '';
-                var disp = estoqueDisponivel(pItem.nome);
-                var est = estiloTipo(pItem.tipo);
-                opcoesHtml += '<option value="' + esc(pItem.nome) + '" style="background-color:' + est.bg + '; color:#000;" ' + selecionadoAttr + (esgotado ? ' disabled' : '') + '>' + est.ico + esc(pItem.nome) + ' - ' + brl(pItem.preco) + (esgotado ? ' - ESGOTADO' : ' - ' + disp + ' un') + '</option>';
-            }
-
-
-            opcoesHtml = '<option value=""' + (estado.produtoSelecionadoCache ? '' : ' selected') + '>— Selecione o produto —</option>' + opcoesHtml;
-            if (!CARDAPIO_OK) opcoesHtml = '<option value="">⏳ Carregando produtos da planilha...</option>';
+            var rProd = opcoesProdutoHtml(estado.buscaProdutoCache, estado.produtoSelecionadoCache);
+            var opcoesHtml = rProd.html;
+            var sizeProdAttr = (semAcento(estado.buscaProdutoCache || '') && rProd.achou > 1) ? ' size="' + Math.min(rProd.achou, 6) + '"' : '';
 
             return '<div class="painel-lateral">' +
                 '<div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #991b1b; padding-bottom: 0.75rem; margin-bottom: 1rem;">' +
@@ -3170,8 +3183,8 @@
                 (ehCont() ? '' :
                 '<div class="form-grupo">' +
                     '<label style="font-size: 0.75rem;">SELECIONAR PRODUTO</label>' +
-                    '<input type="text" id="busca-produto" placeholder="🔍 Digite para buscar o produto..." autocomplete="off" oninput="buscaProduto(this, \'select-produto\')" style="width:100%; margin:0.2rem 0 0.3rem;">' +
-                    '<select id="select-produto" onchange="if(this.size>1)this.size=1;">' + opcoesHtml + '</select>' +
+                    '<input type="text" id="busca-produto" placeholder="🔍 Digite para buscar o produto..." autocomplete="off" value="' + esc(estado.buscaProdutoCache || '') + '" oninput="estado.buscaProdutoCache = this.value; buscaProduto(this, \'select-produto\')" style="width:100%; margin:0.2rem 0 0.3rem;">' +
+                    '<select id="select-produto" onchange="if(this.size>1)this.size=1;"' + sizeProdAttr + '>' + opcoesHtml + '</select>' +
                     '<div style="margin-top: 0.5rem;"><label style="font-size:0.65rem;">Qtd Solicitada:</label><input type="number" id="input-qtd" value="' + estado.quantidadeCache + '" min="1" style="text-align: center;" oninput="estado.quantidadeCache = this.value"></div>' +
                     '<div style="margin-top: 0.5rem;"><label style="font-size:0.65rem;">Observação (ex.: sem cebola, sem gelo, sem álcool):</label><input type="text" id="input-obs" maxlength="60" placeholder="Opcional" value="' + esc(estado.obsCache) + '" oninput="estado.obsCache = this.value"></div>' +
                     '<button onclick="adicionarItem()" class="btn-lancar" style="margin-top:0.5rem;">Lançar Pedido</button>' +
