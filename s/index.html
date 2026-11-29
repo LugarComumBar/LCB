@@ -146,6 +146,7 @@
             <button id="btn-aba-finalizadas" class="btn-tab" onclick="mudarAba('finalizadas')">✅ Finalizadas</button>
             <button id="btn-aba-relatorios" class="btn-tab" style="display:none;" onclick="mudarAba('relatorios')">📊 Relatórios</button>
             <button id="btn-aba-fechamentos" class="btn-tab" style="display:none;" onclick="mudarAba('fechamentos')">🏁 Fechamentos</button>
+            <button id="btn-aba-produtos" class="btn-tab" style="display:none;" onclick="mudarAba('produtos')">📦 Produtos</button>
             <button id="btn-aba-logs" class="btn-tab" style="display:none;" onclick="mudarAba('logs')">🛡️ Logs</button>
             <button class="btn-dia" id="btn-dia" onclick="finalizarDia()">🏁 Finalizar Dia</button>
             <span id="info-usuario" class="sync-status" style="background:#fff;"></span>
@@ -317,6 +318,9 @@
             var bfc = document.getElementById('btn-aba-fechamentos');
             if (bfc) bfc.style.display = (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) ? '' : 'none'; // só admin/supreme veem Fechamentos
             if (estado.abaAtiva === 'fechamentos' && !(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eF0) {} }
+            var bpr = document.getElementById('btn-aba-produtos');
+            if (bpr) bpr.style.display = (estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme)) ? '' : 'none'; // Cont e Admin (e supreme) veem Produtos
+            if (estado.abaAtiva === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eP0) {} }
             var bd = document.getElementById('btn-dia');
             if (bd) bd.style.display = (estado.usuario && !estado.usuario.admin && !ehCont()) ? 'none' : ''; // user não vê Finalizar Dia; admin e cont veem
             // papel "cont": só lança/edita pedido em lugar nenhum, então some com Caixa/Cozinha/Bar e já abre direto em "Abertas"
@@ -368,6 +372,7 @@
             pessoasNovas: [],
             finalizadas: [],
             fechamentos: { dias: [], carregando: false, erro: '', detalhes: {}, carregandoDetalhe: {}, expandido: {}, filtro: 'tudo' },
+            produtosUi: { busca: '', salvando: {}, novoAberto: false, novo: { nome: '', preco: '', estoque: '', destino: 'BAR' } },
             frequentes: [],
             clientes: [],
             telefones: [],
@@ -869,6 +874,9 @@
             var btnFec = document.getElementById('btn-aba-fechamentos');
             if (btnFec) btnFec.className = "btn-tab " + (aba === 'fechamentos' ? 'active-logs' : '');
             if (aba === 'fechamentos') { if (!(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } carregarFechamentos(); }
+            var btnPr = document.getElementById('btn-aba-produtos');
+            if (btnPr) btnPr.className = "btn-tab " + (aba === 'produtos' ? 'active-logs' : '');
+            if (aba === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; }
             if (aba === 'vip' && estado.usuario && (estado.usuario.admin || souTeste())) carregarSaldosVip();
 
             renderizar();
@@ -1175,6 +1183,108 @@
                 (F.carregando ? '<p>Carregando…</p>' : '') +
                 (F.erro ? '<p style="color:#b91c1c; font-weight:bold;">' + esc(F.erro) + '</p>' : '') +
                 (lista.length ? '<div class="mesas-grid">' + linhas + '</div>' : (F.carregando ? '' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhum fechamento encontrado.</p>')) +
+            '</div>';
+        }
+        // ---------- Produtos (estoque e inclusão de produto novo): só Cont e Admin ----------
+        function produtosCapturarForm() {
+            var U = estado.produtosUi;
+            var b = document.getElementById('prod-busca'); if (b) U.busca = b.value;
+            if (U.novoAberto) {
+                var n = document.getElementById('prodn-nome'); if (n) U.novo.nome = n.value;
+                var p = document.getElementById('prodn-preco'); if (p) U.novo.preco = p.value;
+                var e = document.getElementById('prodn-estoque'); if (e) U.novo.estoque = e.value;
+                var d = document.getElementById('prodn-destino'); if (d) U.novo.destino = d.value;
+            }
+        }
+        function produtosFiltrados() {
+            var q = semAcento(estado.produtosUi.busca || '');
+            var lista = (CARDAPIO || []).slice().sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
+            if (!q) return lista;
+            return lista.filter(function(p) { return semAcento(p.nome).indexOf(q) >= 0; });
+        }
+        function salvarEstoqueProduto(nome, btn) {
+            var U = estado.produtosUi;
+            var inp = document.getElementById('prod-est-' + btn.getAttribute('data-k'));
+            var novoEstoque = Number(inp ? inp.value : NaN);
+            if (!(novoEstoque >= 0)) { alert('Quantidade inválida.'); return; }
+            U.salvando[nome] = true; renderizar();
+            fetch(API_URL + '?acao=produto_estoque&produto=' + encodeURIComponent(nome) + '&estoque=' + encodeURIComponent(novoEstoque))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    delete U.salvando[nome];
+                    if (r && r.result === 'success') {
+                        var pc = (CARDAPIO || []).find(function(p) { return p.nome === nome; });
+                        if (pc) pc.estoque = novoEstoque;
+                        avisoRapido('✅ Estoque de "' + nome + '" atualizado');
+                        sincronizar();
+                    } else { alert((r && r.error) || 'Não foi possível salvar o estoque.'); }
+                    renderizar();
+                })
+                .catch(function() { delete U.salvando[nome]; alert('Falha de conexão ao salvar o estoque.'); renderizar(); });
+        }
+        function abrirNovoProduto() { estado.produtosUi.novoAberto = true; renderizar(); }
+        function fecharNovoProduto() { estado.produtosUi.novoAberto = false; estado.produtosUi.novo = { nome: '', preco: '', estoque: '', destino: 'BAR' }; renderizar(); }
+        function salvarNovoProduto() {
+            produtosCapturarForm();
+            var n = estado.produtosUi.novo;
+            var nome = String(n.nome || '').trim();
+            if (!nome) { alert('Digite o nome do produto.'); return; }
+            if (!(Number(String(n.preco).replace(',', '.')) >= 0)) { alert('Preço inválido.'); return; }
+            if (estado.produtosUi.salvandoNovo) return;
+            estado.produtosUi.salvandoNovo = true; renderizar();
+            fetch(API_URL + '?acao=produto_novo&nome=' + encodeURIComponent(nome) + '&preco=' + encodeURIComponent(n.preco) +
+                '&estoque=' + encodeURIComponent(n.estoque || 0) + '&destino=' + encodeURIComponent(n.destino || 'BAR'))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    estado.produtosUi.salvandoNovo = false;
+                    if (r && r.result === 'success') {
+                        avisoRapido('✅ Produto "' + nome + '" incluído');
+                        fecharNovoProduto();
+                        sincronizar();
+                    } else { alert((r && r.error) || 'Não foi possível incluir o produto.'); renderizar(); }
+                })
+                .catch(function() { estado.produtosUi.salvandoNovo = false; alert('Falha de conexão ao incluir o produto.'); renderizar(); });
+        }
+        function produtosPaginaHtml() {
+            var U = estado.produtosUi, lista = produtosFiltrados();
+            var linhas = lista.map(function(p, idx) {
+                var k = 'p' + idx, salvando = !!U.salvando[p.nome];
+                return '<div class="mesa-card" style="height:auto; gap:0.4rem; cursor:default;">' +
+                    '<div style="display:flex; justify-content:space-between; gap:0.5rem;"><strong>' + esc(p.nome) + '</strong><span>' + brl(p.preco) + '</span></div>' +
+                    '<small>' + esc(p.destino || 'BAR') + '</small>' +
+                    '<div style="display:flex; gap:0.5rem; align-items:center;">' +
+                        '<label style="flex:1;">Estoque: <input id="prod-est-' + k + '" data-k="' + k + '" type="number" min="0" step="1" value="' + Number(p.estoque || 0) + '" style="width:100%;"></label>' +
+                        '<button data-k="' + k + '" onclick="salvarEstoqueProduto(\'' + esc(p.nome).replace(/'/g, "\\'") + '\', this)" style="background:#fff; border:2px solid #000;"' + (salvando ? ' disabled' : '') + '>' + (salvando ? '…' : '💾 Salvar') + '</button>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            var n = U.novo;
+            var formNovo = !U.novoAberto ? '' :
+                '<div class="painel-lateral" style="margin-bottom:1rem;">' +
+                    '<h3 style="color:#000;">+ Novo produto</h3>' +
+                    '<label>Nome<input id="prodn-nome" type="text" value="' + esc(n.nome || '') + '" oninput="estado.produtosUi.novo.nome=this.value"></label>' +
+                    '<label>Preço (R$)<input id="prodn-preco" type="text" inputmode="decimal" value="' + esc(n.preco || '') + '" oninput="estado.produtosUi.novo.preco=this.value"></label>' +
+                    '<label>Estoque inicial<input id="prodn-estoque" type="number" min="0" step="1" value="' + esc(n.estoque || '') + '" oninput="estado.produtosUi.novo.estoque=this.value"></label>' +
+                    '<label>Destino<select id="prodn-destino" onchange="estado.produtosUi.novo.destino=this.value">' +
+                        '<option value="BAR"' + (n.destino === 'BAR' ? ' selected' : '') + '>Bar</option>' +
+                        '<option value="COZINHA"' + (n.destino === 'COZINHA' ? ' selected' : '') + '>Cozinha</option>' +
+                        '<option value="CAIXA"' + (n.destino === 'CAIXA' ? ' selected' : '') + '>Caixa</option>' +
+                    '</select></label>' +
+                    '<div style="display:flex; gap:0.5rem; margin-top:0.5rem;">' +
+                        '<button onclick="fecharNovoProduto()" style="background:#fff; border:2px solid #000; flex:1;">Cancelar</button>' +
+                        '<button onclick="salvarNovoProduto()" style="background:#22c55e; border:2px solid #000; flex:1; font-weight:800;"' + (U.salvandoNovo ? ' disabled' : '') + '>' + (U.salvandoNovo ? 'Salvando…' : 'Incluir produto') + '</button>' +
+                    '</div>' +
+                '</div>';
+            return '<div>' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
+                    '<h2 style="color:#000;">📦 Produtos: ' + lista.length + '</h2>' +
+                    '<div style="display:flex; gap:0.5rem; align-items:center;">' +
+                        '<input id="prod-busca" type="text" placeholder="🔎 Buscar produto" value="' + esc(U.busca || '') + '" oninput="estado.produtosUi.busca=this.value; renderizar();" style="width:auto;">' +
+                        (U.novoAberto ? '' : '<button onclick="abrirNovoProduto()" style="background:#facc15; border:2px solid #000;">+ Novo produto</button>') +
+                    '</div>' +
+                '</div>' +
+                formNovo +
+                (lista.length ? '<div class="mesas-grid">' + linhas + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhum produto encontrado.</p>') +
             '</div>';
         }
         function relPeriodoRotuloData(chaveYMD) { var p = chaveYMD.split('-'); return p[2] + '/' + p[1]; }
@@ -1797,7 +1907,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-O';
+        var VERSAO_SITE = '28/11-P';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3580,6 +3690,8 @@
                     main.innerHTML = relatoriosPaginaHtml();
                 } else if (estado.abaAtiva === 'fechamentos') {
                     main.innerHTML = fechamentosPaginaHtml();
+                } else if (estado.abaAtiva === 'produtos') {
+                    main.innerHTML = produtosPaginaHtml();
                 } else if (estado.abaAtiva === 'finalizadas') {
                     var finHtml = '', totalFin = 0, porForma = {}, totalVipFin = 0;
                     estado.finalizadas.forEach(function(f) {
