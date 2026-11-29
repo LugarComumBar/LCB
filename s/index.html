@@ -1129,7 +1129,7 @@
                 }
                 return '<div class="mesa-card" style="height:auto; gap:0.4rem; cursor:default;">' +
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">' +
-                        '<strong>📅 ' + esc(d.dataHora) + '</strong><strong>' + esc(d.totalTexto) + '</strong>' +
+                        '<strong>📅 ' + esc(d.data) + '</strong><small style="color:#666;">' + (d.horaFechamento ? 'fechado às ' + esc(d.horaFechamento) : '') + '</small><strong>' + esc(d.totalTexto) + '</strong>' +
                     '</div>' +
                     '<small>' + d.nComandas + ' comanda(s)</small>' +
                     '<div style="display:flex; gap:0.5rem;">' +
@@ -1778,7 +1778,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-L';
+        var VERSAO_SITE = '28/11-M';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
