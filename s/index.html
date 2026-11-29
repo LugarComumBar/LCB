@@ -145,6 +145,7 @@
             <button id="btn-aba-vip" class="btn-tab" onclick="mudarAba('vip')">⭐ VIPs</button>
             <button id="btn-aba-finalizadas" class="btn-tab" onclick="mudarAba('finalizadas')">✅ Finalizadas</button>
             <button id="btn-aba-relatorios" class="btn-tab" style="display:none;" onclick="mudarAba('relatorios')">📊 Relatórios</button>
+            <button id="btn-aba-fechamentos" class="btn-tab" style="display:none;" onclick="mudarAba('fechamentos')">🏁 Fechamentos</button>
             <button id="btn-aba-logs" class="btn-tab" style="display:none;" onclick="mudarAba('logs')">🛡️ Logs</button>
             <button class="btn-dia" id="btn-dia" onclick="finalizarDia()">🏁 Finalizar Dia</button>
             <span id="info-usuario" class="sync-status" style="background:#fff;"></span>
@@ -313,6 +314,9 @@
             var brl2 = document.getElementById('btn-aba-relatorios');
             if (brl2) brl2.style.display = (estado.usuario && (estado.usuario.admin || ehCont())) ? '' : 'none'; // admin, supreme e cont veem Relatórios
             if (estado.abaAtiva === 'relatorios' && !(estado.usuario && (estado.usuario.admin || ehCont()))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eR0) {} }
+            var bfc = document.getElementById('btn-aba-fechamentos');
+            if (bfc) bfc.style.display = (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) ? '' : 'none'; // só admin/supreme veem Fechamentos
+            if (estado.abaAtiva === 'fechamentos' && !(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eF0) {} }
             var bd = document.getElementById('btn-dia');
             if (bd) bd.style.display = (estado.usuario && !estado.usuario.admin && !ehCont()) ? 'none' : ''; // user não vê Finalizar Dia; admin e cont veem
             // papel "cont": só lança/edita pedido em lugar nenhum, então some com Caixa/Cozinha/Bar e já abre direto em "Abertas"
@@ -363,6 +367,7 @@
             pessoas: [],
             pessoasNovas: [],
             finalizadas: [],
+            fechamentos: { dias: [], carregando: false, erro: '', detalhes: {}, carregandoDetalhe: {}, expandido: {}, filtro: 'tudo' },
             frequentes: [],
             clientes: [],
             telefones: [],
@@ -861,6 +866,9 @@
             var btnRel = document.getElementById('btn-aba-relatorios');
             if (btnRel) btnRel.className = "btn-tab " + (aba === 'relatorios' ? 'active-logs' : '');
             if (aba === 'relatorios') { if (!(estado.usuario && (estado.usuario.admin || ehCont()))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } if (estado.relModoRelatorios === 'funcionarios') carregarRelatorios(); else carregarRelatoriosPeriodo(); }
+            var btnFec = document.getElementById('btn-aba-fechamentos');
+            if (btnFec) btnFec.className = "btn-tab " + (aba === 'fechamentos' ? 'active-logs' : '');
+            if (aba === 'fechamentos') { if (!(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } carregarFechamentos(); }
             if (aba === 'vip' && estado.usuario && (estado.usuario.admin || souTeste())) carregarSaldosVip();
 
             renderizar();
@@ -1011,6 +1019,144 @@
                         .catch(function() {});
                 }, i * 600); // espalhado, pra não disparar 5 pedidos juntos de uma vez
             });
+        }
+        // ---------- Fechamentos (dias já finalizados): listar, ver comandas e reimprimir ----------
+        function carregarFechamentos(forcar) {
+            var F = estado.fechamentos;
+            if (F.carregando) return;
+            if (!forcar && F.dias.length) { renderizar(); return; } // já carregado nesta sessão
+            F.carregando = true; F.erro = '';
+            renderizar();
+            fetch(API_URL + '?acao=listar_fechamentos')
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    F.carregando = false;
+                    if (r && r.result === 'success') F.dias = r.dias || [];
+                    else F.erro = (r && r.error) || 'Não foi possível carregar os fechamentos.';
+                    if (estado.abaAtiva === 'fechamentos') renderizar();
+                })
+                .catch(function() { F.carregando = false; F.erro = 'Falha de conexão.'; if (estado.abaAtiva === 'fechamentos') renderizar(); });
+        }
+        // interpreta "dd/MM" como data (assume o ano atual; se isso cair no futuro, foi no ano passado)
+        function fechamentoParaMs_(dataStr) {
+            var m = /^(\d{2})\/(\d{2})/.exec(String(dataStr || ''));
+            if (!m) return 0;
+            var hoje = new Date(), ano = hoje.getFullYear();
+            var d = new Date(ano, Number(m[2]) - 1, Number(m[1]), 12, 0, 0);
+            if (d.getTime() - hoje.getTime() > 86400000) d = new Date(ano - 1, Number(m[2]) - 1, Number(m[1]), 12, 0, 0);
+            return d.getTime();
+        }
+        function mudarFiltroFechamentos(f) { estado.fechamentos.filtro = f; renderizar(); }
+        function fechamentosFiltrados() {
+            var F = estado.fechamentos, agora = Date.now();
+            if (F.filtro === 'tudo') return F.dias;
+            var limite = F.filtro === 'semana' ? 7 * 86400000 : 31 * 86400000;
+            return F.dias.filter(function(d) { return (agora - fechamentoParaMs_(d.data)) <= limite; });
+        }
+        // busca (e guarda em cache) as comandas de um dia fechado; chama cb(comandas) quando pronto
+        function carregarDetalheFechamento(sep, cb) {
+            var F = estado.fechamentos;
+            if (F.detalhes[sep]) { cb(F.detalhes[sep]); return; }
+            if (F.carregandoDetalhe[sep]) return; // já tem uma consulta em andamento pra esse dia
+            F.carregandoDetalhe[sep] = true;
+            renderizar();
+            fetch(API_URL + '?acao=detalhe_fechamento&separador=' + encodeURIComponent(sep))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    delete F.carregandoDetalhe[sep];
+                    if (r && r.result === 'success') { F.detalhes[sep] = r.comandas || []; cb(F.detalhes[sep]); }
+                    else { alert((r && r.error) || 'Não foi possível carregar esse fechamento.'); renderizar(); }
+                })
+                .catch(function() { delete F.carregandoDetalhe[sep]; alert('Falha de conexão ao carregar esse fechamento.'); renderizar(); });
+        }
+        function alternarDetalheFechamento(sep) {
+            var F = estado.fechamentos;
+            F.expandido[sep] = !F.expandido[sep];
+            if (F.expandido[sep] && !F.detalhes[sep]) { carregarDetalheFechamento(sep, function() { renderizar(); }); return; }
+            renderizar();
+        }
+        function imprimirComandaDeFechamento(sep, idx) {
+            var c = (estado.fechamentos.detalhes[sep] || [])[idx];
+            if (!c) return;
+            imprimirHtml(htmlRecibo(c, 'FINAL'), 'Fechamento', textoRecibo(c, 'FINAL'));
+        }
+        function imprimirTodasComandas_(lista, i) {
+            i = i || 0;
+            if (i >= lista.length) return;
+            imprimirHtml(htmlRecibo(lista[i], 'FINAL'), 'Fechamento', textoRecibo(lista[i], 'FINAL'));
+            setTimeout(function() { imprimirTodasComandas_(lista, i + 1); }, 2500);
+        }
+        function imprimirTodasDoDia(sep) {
+            carregarDetalheFechamento(sep, function(comandas) {
+                if (!comandas.length) { alert('Esse dia não tem comandas para imprimir.'); return; }
+                if (!confirm('Imprimir ' + comandas.length + ' comanda(s) desse dia?')) return;
+                imprimirTodasComandas_(comandas, 0);
+            });
+        }
+        // imprime todas as comandas de vários dias (semana/mês), um dia de cada vez, carregando sob demanda
+        function imprimirVariosDiasSeq_(dias, i) {
+            i = i || 0;
+            if (i >= dias.length) return;
+            carregarDetalheFechamento(dias[i].separador, function(comandas) {
+                imprimirTodasComandas_(comandas, 0);
+                setTimeout(function() { imprimirVariosDiasSeq_(dias, i + 1); }, comandas.length * 2500 + 500);
+            });
+        }
+        function imprimirFiltroFechamentos() {
+            var lista = fechamentosFiltrados();
+            if (!lista.length) { alert('Nenhum fechamento nesse período.'); return; }
+            var totalComandas = lista.reduce(function(a, d) { return a + (d.nComandas || 0); }, 0);
+            if (!confirm('Imprimir ' + lista.length + ' dia(s), ' + totalComandas + ' comanda(s) no total?')) return;
+            imprimirVariosDiasSeq_(lista, 0);
+        }
+        function fechamentosPaginaHtml() {
+            var F = estado.fechamentos, papel = lerConfig('papel', '80');
+            var lista = fechamentosFiltrados();
+            var linhas = lista.map(function(d) {
+                var exp = !!F.expandido[d.separador], det = F.detalhes[d.separador];
+                var carregandoDet = !!F.carregandoDetalhe[d.separador];
+                var comandasHtml = '';
+                if (exp) {
+                    if (carregandoDet) comandasHtml = '<p style="font-size:0.85rem;">Carregando…</p>';
+                    else if (det) {
+                        comandasHtml = det.length ? det.map(function(c, idx) {
+                            return '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; border-top:1px solid #ddd; padding:0.3rem 0;">' +
+                                '<span style="font-size:0.85rem;">' + esc(rotuloChave(c.mesa)) + (c.forma ? ' · ' + esc(c.forma) : '') + ' — <b>' + brl(c.total) + '</b></span>' +
+                                '<button onclick="imprimirComandaDeFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fff; border:2px solid #000; padding:0.2rem 0.6rem;">🖨️</button>' +
+                            '</div>';
+                        }).join('') : '<p style="font-size:0.85rem;">Nenhuma comanda nesse dia.</p>';
+                    }
+                }
+                return '<div class="mesa-card" style="height:auto; gap:0.4rem; cursor:default;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">' +
+                        '<strong>📅 ' + esc(d.dataHora) + '</strong><strong>' + esc(d.totalTexto) + '</strong>' +
+                    '</div>' +
+                    '<small>' + d.nComandas + ' comanda(s)</small>' +
+                    '<div style="display:flex; gap:0.5rem;">' +
+                        '<button onclick="alternarDetalheFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">' + (exp ? '🔽 Ocultar' : '▶️ Ver comandas') + '</button>' +
+                        '<button onclick="imprimirTodasDoDia(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir tudo</button>' +
+                    '</div>' +
+                    (exp ? '<div>' + comandasHtml + '</div>' : '') +
+                '</div>';
+            }).join('');
+            return '<div>' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
+                    '<h2 style="color:#000;">🏁 Fechamentos: ' + lista.length + '</h2>' +
+                    '<div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">' +
+                        '<label>Papel: <select onchange="mudarPapel(this.value)" style="width:auto;"><option value="80"' + (papel === '80' ? ' selected' : '') + '>80 mm</option><option value="58"' + (papel === '58' ? ' selected' : '') + '>58 mm</option></select></label>' +
+                        '<select onchange="mudarFiltroFechamentos(this.value)" style="width:auto;">' +
+                            '<option value="tudo"' + (F.filtro === 'tudo' ? ' selected' : '') + '>Todos</option>' +
+                            '<option value="semana"' + (F.filtro === 'semana' ? ' selected' : '') + '>Última semana</option>' +
+                            '<option value="mes"' + (F.filtro === 'mes' ? ' selected' : '') + '>Último mês</option>' +
+                        '</select>' +
+                        '<button onclick="carregarFechamentos(true)" style="background:#fff; border:2px solid #000;">🔄 Atualizar</button>' +
+                        '<button onclick="imprimirFiltroFechamentos()" style="background:#facc15; border:2px solid #000;">🖨️ Imprimir deste período</button>' +
+                    '</div>' +
+                '</div>' +
+                (F.carregando ? '<p>Carregando…</p>' : '') +
+                (F.erro ? '<p style="color:#b91c1c; font-weight:bold;">' + esc(F.erro) + '</p>' : '') +
+                (lista.length ? '<div class="mesas-grid">' + linhas + '</div>' : (F.carregando ? '' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhum fechamento encontrado.</p>')) +
+            '</div>';
         }
         function relPeriodoRotuloData(chaveYMD) { var p = chaveYMD.split('-'); return p[2] + '/' + p[1]; }
         function relPeriodoSubtituloHtml(datas) {
@@ -1632,7 +1778,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-J';
+        var VERSAO_SITE = '28/11-L';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -1897,7 +2043,8 @@
             vrForm();
             if (!v.itens.length) { vrErro('Adicione pelo menos um produto para imprimir.'); return; }
             var itens = v.itens.map(function(i) { return { produto: i.produto, qnt: i.qnt, preco: i.preco, obs: i.obs || '', pedidoEm: '' }; });
-            imprimirHtml(htmlRecibo({ mesa: 'VR-' + rotuloNumero('VR') + ' - ' + limparNome(v.nome), tchau: agoraBR(), abertura: agoraBR(), itens: itens, total: vrTotal(), forma: v.forma || 'A definir' }, 'FINAL'), 'Venda rápida');
+            var rcVrImp = { mesa: 'VR-' + rotuloNumero('VR') + ' - ' + limparNome(v.nome), tchau: agoraBR(), abertura: agoraBR(), itens: itens, total: vrTotal(), forma: v.forma || 'A definir' };
+            imprimirHtml(htmlRecibo(rcVrImp, 'FINAL'), 'Venda rápida', textoRecibo(rcVrImp, 'FINAL'));
         }
         function vrVoltar() { var v = estado.vr; if (!v || v.enviando) return; v.confirmando = null; vrDesenhar(); }
         function vrEnviar() {
@@ -1928,7 +2075,8 @@
                 sincronizar();
             });
             if (imprimir) {
-                    imprimirHtml(htmlRecibo({ teste: vteste, mesa: chave, tchau: agoraBR(), abertura: agoraBR(), itens: itens.map(function(i) { return { produto: i.produto, qnt: i.qnt, preco: i.preco, obs: i.obs || '', pedidoEm: '' }; }), total: total, forma: forma }, 'FINAL'), 'Venda rápida');
+                    var rcVrRap = { teste: vteste, mesa: chave, tchau: agoraBR(), abertura: agoraBR(), itens: itens.map(function(i) { return { produto: i.produto, qnt: i.qnt, preco: i.preco, obs: i.obs || '', pedidoEm: '' }; }), total: total, forma: forma };
+                    imprimirHtml(htmlRecibo(rcVrRap, 'FINAL'), 'Venda rápida', textoRecibo(rcVrRap, 'FINAL'));
             }
             vrFechar();
             sincronizar();
@@ -1956,7 +2104,8 @@
             });
             cadeia.then(function() {
                 if (imprimir) {
-                    imprimirHtml(htmlRecibo({ teste: vteste, mesa: chave, tchau: agoraBR(), abertura: agoraBR(), itens: itens.map(function(i) { return { produto: i.produto, qnt: i.qnt, preco: i.preco, obs: i.obs || '', pedidoEm: '' }; }), total: total, forma: forma }, 'FINAL'), 'Venda rápida');
+                    var rcVrLen = { teste: vteste, mesa: chave, tchau: agoraBR(), abertura: agoraBR(), itens: itens.map(function(i) { return { produto: i.produto, qnt: i.qnt, preco: i.preco, obs: i.obs || '', pedidoEm: '' }; }), total: total, forma: forma };
+                    imprimirHtml(htmlRecibo(rcVrLen, 'FINAL'), 'Venda rápida', textoRecibo(rcVrLen, 'FINAL'));
                 }
                 vrFechar();
                 fetch(API_URL + '?acao=fechar_mesa&mesa=' + encodeURIComponent(chave) + '&forma=' + encodeURIComponent(forma) + (vdescartar ? '&descartar=1' : ''))
@@ -2579,7 +2728,8 @@
         function imprimirFechamento() {
             var f = estado.fechamento, m = f && acharMesa(f.id);
             if (!m || m.itens.length === 0) { alert('Nenhum item lançado para imprimir.'); return; }
-            imprimirHtml(htmlRecibo(reciboDaMesa(m, f.forma), f.forma ? 'FINAL' : 'CONFERENCIA'));
+            var rcFech = reciboDaMesa(m, f.forma), tpFech = f.forma ? 'FINAL' : 'CONFERENCIA';
+            imprimirHtml(htmlRecibo(rcFech, tpFech), '', textoRecibo(rcFech, tpFech));
         }
         // Passo 2: confirma (exige a forma de pagamento) e fecha
         // Comandas que o usuário acabou de fechar: somem da tela na hora, enquanto a planilha (e o PDF) terminam.
@@ -2643,7 +2793,7 @@
             // recibo final (impressão automática ao fechar, se marcada)
             if (lerConfig('autoimp', '0') === '1' && mesaObj.itens.length > 0) {
                 var rcb = reciboDaMesa(mesaObj, forma); if (teste) rcb.teste = true;
-                imprimirHtml(htmlRecibo(rcb, 'FINAL'));
+                imprimirHtml(htmlRecibo(rcb, 'FINAL'), '', textoRecibo(rcb, 'FINAL'));
             }
 
             // some da tela imediatamente
@@ -2972,6 +3122,41 @@
             if (!ach || (!ach.nome && !ach.tel)) return '';
             return '<div style="font-size:1rem; font-weight:bold; color:' + corNome + ';">' + esc(ach.nome || '') + (ach.tel ? ' 📞 ' + esc(ach.tel) : '') + '</div>';
         }
+        // versão em texto puro (sem HTML) do recibo, para a fila de impressão ler diretamente numa impressora,
+        // sem precisar abrir navegador nenhum. Mesmo conteúdo e mesmo alinhamento esquerda/direita do htmlRecibo.
+        function textoRecibo(c, tipo) {
+            var cols = lerConfig('papel', '80') === '58' ? 32 : 48;
+            function pad(s, n) { s = String(s); return s.length >= n ? s.slice(0, Math.max(0, n)) : s + Array(n - s.length + 1).join(' '); }
+            function centro(s) { s = String(s); if (s.length >= cols) return s; var e = Math.floor((cols - s.length) / 2); return Array(e + 1).join(' ') + s; }
+            var linha = Array(cols + 1).join('-'), out = [];
+            out.push(centro('LUGAR COMUM BAR'));
+            if (c.teste) out.push(centro('*** TESTE ***'));
+            out.push(centro(rotuloChave(c.mesa)));
+            out.push(linha);
+            var dataDia = (String(c.tchau || agoraBR()).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0];
+            out.push('Data: ' + dataDia);
+            out.push('Abertura: ' + soHora(c.abertura));
+            if (tipo === 'FINAL') {
+                out.push('Fechamento: ' + soHora(c.tchau));
+                if (c.forma) out.push('Pagamento: ' + c.forma);
+            } else {
+                out.push('CONFERENCIA - conta em aberto');
+            }
+            out.push(linha);
+            c.itens.forEach(function(it) {
+                var h = soHora(it.pedidoEm) || '', esq = it.qnt + 'x ' + it.produto, largEsq = Math.max(1, cols - h.length);
+                if (esq.length > largEsq) esq = esq.slice(0, largEsq);
+                out.push(pad(esq, largEsq) + h);
+                out.push('  ' + brl(it.qnt * it.preco) + (it.obs ? ' * ' + it.obs : ''));
+            });
+            out.push(linha);
+            var totVal = brl(c.total);
+            out.push(pad('TOTAL', Math.max(1, cols - totVal.length)) + totVal);
+            out.push(linha);
+            out.push(centro('Obrigado e volte sempre!'));
+            out.push(''); out.push('');
+            return out.join('\n');
+        }
         function rotuloChave(k) {
             k = String(k);
             if (ehPessoa(k)) {
@@ -3007,8 +3192,8 @@
                 '<div class="c">Obrigado e volte sempre!</div><div style="height:8mm"></div></body></html>';
         }
         // Destino da impressão (por aparelho): "local" = imprime aqui; "fila" = manda para a impressora do bar (notebook)
-        function imprimirHtml(html, titulo) {
-            if (!ESTACAO && lerConfig('destino', 'local') === 'fila') { enviarParaFila(html, titulo); return; }
+        function imprimirHtml(html, titulo, texto) {
+            if (!ESTACAO && lerConfig('destino', 'local') === 'fila') { enviarParaFila(html, texto, titulo); return; }
             imprimirLocal(html);
         }
         function avisoRapido(txt, erro) {
@@ -3018,9 +3203,9 @@
             document.body.appendChild(d);
             setTimeout(function() { if (d.parentNode) d.parentNode.removeChild(d); }, 2500);
         }
-        function enviarParaFila(html, titulo) {
+        function enviarParaFila(html, texto, titulo) {
             fetch(API_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
-                body: JSON.stringify({ acao: 'fila_add', titulo: titulo || '', html: html }) })
+                body: JSON.stringify({ acao: 'fila_add', titulo: titulo || '', html: html, texto: texto || '' }) })
                 .then(function() { avisoRapido('🖨️ Enviado para a impressora do bar'); })
                 .catch(function() { avisoRapido('Não foi possível enviar para a impressora (sem conexão).', true); });
         }
@@ -3045,12 +3230,13 @@
         function imprimirAberta(id) {
             var m = acharMesa(id);
             if (!m || m.itens.length === 0) { alert('Nenhum item lançado para imprimir.'); return; }
-            imprimirHtml(htmlRecibo(reciboDaMesa(m, ''), 'CONFERENCIA'), 'Conferência');
+            var rcConf = reciboDaMesa(m, '');
+            imprimirHtml(htmlRecibo(rcConf, 'CONFERENCIA'), 'Conferência', textoRecibo(rcConf, 'CONFERENCIA'));
         }
         function acharFinalizada(k) { return estado.finalizadas.find(function(f) { return f.k === k; }); }
         function imprimirFinalizada(k) {
             var c = acharFinalizada(k);
-            if (c) imprimirHtml(htmlRecibo(c, 'FINAL'));
+            if (c) imprimirHtml(htmlRecibo(c, 'FINAL'), '', textoRecibo(c, 'FINAL'));
         }
         function pdfFinalizada(k) {
             var c = acharFinalizada(k);
@@ -3373,6 +3559,8 @@
                     main.innerHTML = logsPaginaHtml();
                 } else if (estado.abaAtiva === 'relatorios') {
                     main.innerHTML = relatoriosPaginaHtml();
+                } else if (estado.abaAtiva === 'fechamentos') {
+                    main.innerHTML = fechamentosPaginaHtml();
                 } else if (estado.abaAtiva === 'finalizadas') {
                     var finHtml = '', totalFin = 0, porForma = {}, totalVipFin = 0;
                     estado.finalizadas.forEach(function(f) {
