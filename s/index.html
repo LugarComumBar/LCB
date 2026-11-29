@@ -1594,7 +1594,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-D';
+        var VERSAO_SITE = '28/11-E';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2155,10 +2155,10 @@
                             linhasAb += '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
                                 '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
                                 (ia.statusPreparo === 'entregue'
-                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ ENTREGUE</button>'
+                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ entregue</button>'
                                     : (ia.statusPreparo === 'pronto'
                                         ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#ef4444; color:#fff; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">🔴 ENTREGAR</button>'
-                                        : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ Entregue</button>')) + '</span>' +
+                                        : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ ENTREGAR</button>')) + '</span>' +
                                 '</div>';
                         }
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
@@ -3089,10 +3089,10 @@
                         ? '<span class="badge" style="background:' + corStatus(cxEntregue ? 'entregue' : 'pendente') + '; margin-top:2px; display:inline-block;">CAIXA: ' + (cxEntregue ? 'ENTREGUE' : 'LIBERAR AGORA') + '</span>'
                         : '<span class="badge" style="background:' + corStatus(stPreparo) + '; margin-top:2px; display:inline-block;">Status: ' + stPreparo.toUpperCase() + '</span>';
                     var botaoCx = ehCont() ? '' : (cxEntregue
-                        ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✅ ENTREGUE</button>'
+                        ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✅ entregue</button>'
                         : (!ehCx && stPreparo === 'pronto'
                             ? '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#ef4444; color:#fff; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">🔴 ENTREGAR</button>'
-                            : '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✔ Entregue</button>'));
+                            : '<button onclick="event.stopPropagation(); mudarEstadoPorId(' + item.idItem + ', \'entregue\')" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; font-weight:800;">✔ ENTREGAR</button>'));
                     listaHtml += '<div class="item-row">' +
                         '<div><strong>' + item.qnt + 'x ' + esc(item.produto) + '</strong> ' + (item.teste ? etiquetaTeste() : '') + '<br>' +
                         '<small>Preço: ' + brl(item.preco) + ' | Subtotal: ' + brl(subtotal) + '</small>' + htmlObs(item.obs, false) + '<br>' + blocoStatus + '</div>' +
