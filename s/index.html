@@ -1632,7 +1632,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-I';
+        var VERSAO_SITE = '28/11-J';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2541,6 +2541,36 @@
             var el = document.getElementById('janela-fechamento');
             if (el && el.parentNode) el.parentNode.removeChild(el);
         }
+        // Transforma uma comanda já aberta em cliente VIP (mensalista): muda só a chave da mesa,
+        // mantém os itens e a comanda continua aberta — agora na aba VIP, em vez de fechar/cobrar.
+        function converterEmVip(mesaObj, idAlvo) {
+            var nome;
+            if (mesaObj.pessoa) {
+                nome = String(partesPessoa(mesaObj.nome).nome || '').replace(/^VR - /, '');
+            } else {
+                nome = prompt('Essa comanda não tem nome de cliente. Digite o nome do cliente VIP:', '') || '';
+            }
+            nome = limparNome(nome).toUpperCase();
+            if (!nome) { alert('Informe o nome do cliente VIP para continuar.'); return; }
+            var novaChave = 'VIP-' + nome;
+            var jaExiste = estado.pessoasNovas.some(function(n) { return n.toUpperCase() === novaChave; }) ||
+                estado.pessoas.some(function(p) { return p.id.toUpperCase() === novaChave; });
+            if (jaExiste) { alert('Já existe uma comanda VIP aberta para "' + nome + '". Feche uma delas ou use outro nome.'); return; }
+            if (!confirm('Transformar essa comanda em cliente VIP (' + novaChave + ')?\nOs itens são mantidos e a comanda não é fechada — ela passa a aparecer na aba VIP.')) return;
+            fetch(API_URL + '?acao=vip_converter&mesa=' + encodeURIComponent(idAlvo) + '&nova=' + encodeURIComponent(novaChave))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (!r || r.result !== 'success') { alert((r && r.error) || 'Não foi possível transformar em VIP.'); return; }
+                    estado.pedidosGlobais.forEach(function(p) { if (String(p.mesa) === String(idAlvo)) p.mesa = novaChave; });
+                    estado.pessoasNovas = estado.pessoasNovas.filter(function(n) { return n !== idAlvo; });
+                    if (estado.pessoasNovas.indexOf(novaChave) < 0) estado.pessoasNovas.push(novaChave);
+                    estado.mesaSelecionadaId = novaChave;
+                    processarPedidos();
+                    mudarAba('vip');
+                    sincronizar();
+                })
+                .catch(function() { alert('Falha de conexão ao transformar em VIP. Tente de novo.'); });
+        }
         function reciboDaMesa(m, forma, tipo) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
@@ -2593,6 +2623,14 @@
             if (teste) { var cd = document.getElementById('fech-descartar'); descartar = !cd || cd.checked; }   // supreme: só fecha a comanda de teste, sem Finalizar dia
             var precisaForma = mesaObj.itens.length > 0 && !teste;
             var livre = (estado.usuario && estado.usuario.admin && !teste) ? String(f.livre || '').replace(/\s+/g, ' ').trim().substring(0, 60) : '';
+            // admin escreveu "VIP" em vez de forma de pagamento: transforma a comanda em VIP, sem fechar/cobrar
+            if (livre && !mesaObj.vip && livre.toUpperCase() === 'VIP') {
+                fecharJanelaFechamento();
+                estado.fechamento = null;
+                var idAlvoVip = mesaObj.pessoa ? mesaObj.id : (mesaObj.idExibicao || mesaObj.id);
+                converterEmVip(mesaObj, idAlvoVip);
+                return;
+            }
             if (precisaForma && !f.forma && !livre) { alert('Selecione a forma de pagamento: Débito, Crédito, PIX ou Dinheiro.'); return; }
             var forma = precisaForma ? (livre || f.forma) : '';
             if (teste) forma = 'Teste'; // comanda de teste: sempre registrada como TESTE
