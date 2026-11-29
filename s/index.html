@@ -1632,7 +1632,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-H';
+        var VERSAO_SITE = '28/11-I';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2002,8 +2002,7 @@
                     if (numeroEmUso(nn)) {
                         var nnLivre = proximoNumeroLivre(nn);
                         if (nnLivre === null) { alert('A comanda ' + nn + ' já está aberta, e não achei nenhuma comanda livre por perto.'); if (cn && cn.focus) cn.focus(); return; }
-                        alert('Comanda ' + nn + ' ocupada — abrindo a comanda ' + nnLivre + '.');
-                        nn = nnLivre;
+                        nn = nnLivre; // comanda já ocupada: troca sem avisar, direto pro próximo número livre
                     }
                     estado.numComandaNova = (souTeste() ? 'T' : '') + fmtNum(nn);
                 }
