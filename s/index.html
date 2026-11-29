@@ -1145,8 +1145,9 @@
                 }
                 return '<div class="mesa-card" style="height:auto; gap:0.4rem; cursor:default;">' +
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">' +
-                        '<strong>📅 ' + esc(d.data) + '</strong><small style="color:#666;">' + (d.horaFechamento ? 'fechado às ' + esc(d.horaFechamento) : '') + '</small><strong>' + esc(d.totalTexto) + '</strong>' +
+                        '<strong>📅 ' + esc(d.data) + '</strong><strong>' + esc(d.totalTexto) + '</strong>' +
                     '</div>' +
+                    '<small style="color:#000;">' + (d.automatico ? '🤖 Fechamento automático' : (d.horaFechamento ? 'fechado às ' + esc(d.horaFechamento) + (d.fechadoPor ? ' por ' + esc(d.fechadoPor) : '') : '')) + '</small>' +
                     '<small>' + d.nComandas + ' comanda(s)</small>' +
                     '<button onclick="alternarDetalheFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000;">' + (exp ? '🔽 Ocultar' : '▶️ Ver comandas') + '</button>' +
                     '<div style="display:flex; gap:0.5rem;">' +
@@ -1796,7 +1797,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-N';
+        var VERSAO_SITE = '28/11-O';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
