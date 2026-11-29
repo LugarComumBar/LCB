@@ -52,7 +52,8 @@
         .grid-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
         .mesa-card.cartao-aberto { height: auto; padding: 1.1rem 1.2rem; gap: 0.8rem; cursor: pointer; line-height: 1.35; }
         .mesa-card { background: #ef4444; border: 2px solid #b91c1c; border-radius: 0.75rem; padding: 1rem; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; height: 8rem; color: #000; }
-        .mesa-card.ocupada { border-color: #000; background: #fef08a; }
+        .mesa-card.ocupada { border-color: #000; background: #ef4444; } /* vermelha: todos os pedidos já entregues */
+        .mesa-card.ocupada.pendente-entrega { background: #fef08a; } /* amarela: ainda tem pedido não entregue */
         .mesa-card.teste { background: #c4b5fd !important; border-color: #5b21b6 !important; }
         .kds-card.teste { border: 4px dashed #6d28d9; }
         .mesa-card.selecionada { border-color: #facc15 !important; border-width: 4px; box-shadow: 0 0 0 3px #facc15; }
@@ -123,7 +124,8 @@
         body.supreme .btn-tab[class*="active-"] { color: #000; }
         body.supreme .painel-lateral { background: #a855f7; border-color: #6b21a8; }
         body.supreme .mesa-card, body.supreme .form-grupo, body.supreme .item-row { background: #c084fc; border-color: #6b21a8; }
-        body.supreme .mesa-card.ocupada { background: #fef08a; border-color: #000; }
+        body.supreme .mesa-card.ocupada { background: #ef4444; border-color: #000; }
+        body.supreme .mesa-card.ocupada.pendente-entrega { background: #fef08a; }
         body.supreme .mesa-card.teste { background: #e9d5ff !important; border-color: #3b0764 !important; }
         body.supreme .kds-card { border-color: #6b21a8; }
         body.supreme [style*="background:#b91c1c"] { background: #a855f7 !important; }
@@ -1592,7 +1594,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-C';
+        var VERSAO_SITE = '28/11-D';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2138,6 +2140,13 @@
             for (var i = 0; i < m.itens.length; i++) if (m.itens[i].statusPreparo === 'pronto') return true;
             return false;
         }
+        // comanda com algum pedido ainda não entregue (pendente/preparando/pronto): cartão fica amarelo;
+        // quando tudo já foi entregue (ou não há pedido nenhum ainda), volta a ficar vermelho.
+        function mesaTemPendenteEntrega(m) {
+            if (!m || !m.itens || !m.itens.length) return false;
+            for (var i = 0; i < m.itens.length; i++) if (m.itens[i].statusPreparo !== 'entregue') return true;
+            return false;
+        }
         function htmlCartaoAberto(ma) {
             var linhasAb = '';
                         var itensAbOrd = itensOrdenados(ma); // pedido mais novo sempre em cima, mesmo com itens já entregues
@@ -2152,7 +2161,7 @@
                                         : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ Entregue</button>')) + '</span>' +
                                 '</div>';
                         }
-                        var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
+                        var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
                             '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(totalMesaObj(ma)) + '</span>' : '<strong>' + brl(totalMesaObj(ma)) + '</strong>') + '</div>' +
                             (ma.abertaEm ? '<small>Aberta em ' + esc(ma.abertaEm) + '</small>' : '') +
                             (comandaVencida(ma) ? '<div style="width:100%; box-sizing:border-box; text-align:center; font-size:1.4rem; line-height:1.1; letter-spacing:0.01em; padding:0.25rem 0; white-space:nowrap;">⚠️ ATENÇÃO +12h</div>' : '') +
