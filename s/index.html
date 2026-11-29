@@ -535,7 +535,7 @@
         function mesaTeste(m) { return !!(m && m.itens && m.itens.some(function(it) { return it.teste; })); }
         // comanda aberta há mais de 12h: entra em destaque de atenção no cartão
         function comandaVencida(m) {
-            if (!m || !m.abertaEm) return false;
+            if (!m || !m.abertaEm || m.vip) return false; // VIP (mensalista) não tem aviso de +12h: fica aberta por natureza
             var d = String(m.abertaEm).match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})/);
             if (!d) return false;
             var inicio = new Date(Number(d[3]), Number(d[2]) - 1, Number(d[1]), Number(d[4]), Number(d[5]), Number(d[6])).getTime();
@@ -646,7 +646,7 @@
                         }
                         mesaObj = pessoasMapa[p.mesa];
                         var pc = CARDAPIO.find(function(c) { return c.nome && c.nome.toLowerCase() === String(p.produto).toLowerCase(); });
-                        mesaObj.itens.push({ idItem: k, produto: p.produto, qnt: Number(p.qnt || 1), preco: pc ? pc.preco : (p.preco || 0), tipo: p.tipo || 'bar', statusPreparo: p.statusPreparo || 'pendente', linha: p.linha, mesaKey: p.mesa, obs: p.obs || '', teste: !!p.teste });
+                        mesaObj.itens.push({ idItem: k, produto: p.produto, qnt: Number(p.qnt || 1), preco: pc ? pc.preco : (p.preco || 0), tipo: p.tipo || 'bar', statusPreparo: p.statusPreparo || 'pendente', linha: p.linha, mesaKey: p.mesa, obs: p.obs || '', teste: !!p.teste, pedidoEm: p.pedidoEm || '' });
                         continue;
                     }
 
@@ -676,7 +676,8 @@
                                 linha: p.linha,
                                 mesaKey: p.mesa,
                                 obs: p.obs || '',
-                                teste: !!p.teste
+                                teste: !!p.teste,
+                                pedidoEm: p.pedidoEm || ''
                             });
                         }
                     }
@@ -1392,6 +1393,14 @@
             estado.telTocado = false;
             estado.nomeMesaCache = '';
             renderizar();
+            // no celular a tela empilha (painel fica embaixo de todas as comandas): rola até ele
+            // direto, pra não precisar descer passando por tudo manualmente
+            if (window.innerWidth < 1024) {
+                requestAnimationFrame(function () {
+                    var p = document.querySelector('.painel-lateral');
+                    if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
         }
 
         // Clientes recorrentes (lista da aba "Clientes" da planilha): sugestões ao digitar o começo do nome
@@ -1594,7 +1603,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '28/11-E';
+        var VERSAO_SITE = '28/11-F';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2147,18 +2156,32 @@
             for (var i = 0; i < m.itens.length; i++) if (m.itens[i].statusPreparo !== 'entregue') return true;
             return false;
         }
+        function agruparItensParaExibicao(itens) {
+            var mapa = {}, ordem = [];
+            (itens || []).forEach(function(it) {
+                var chave = it.produto + '|' + (it.obs || '') + '|' + (it.statusPreparo || 'pendente') + '|' + (it.teste ? '1' : '0');
+                if (!mapa[chave]) {
+                    mapa[chave] = { produto: it.produto, obs: it.obs || '', statusPreparo: it.statusPreparo || 'pendente', teste: !!it.teste, qnt: 0, ids: [] };
+                    ordem.push(chave);
+                }
+                mapa[chave].qnt += Number(it.qnt || 1);
+                mapa[chave].ids.push(it.idItem);
+            });
+            return ordem.map(function(k) { return mapa[k]; });
+        }
         function htmlCartaoAberto(ma) {
             var linhasAb = '';
-                        var itensAbOrd = itensOrdenados(ma); // pedido mais novo sempre em cima, mesmo com itens já entregues
+                        var itensAbOrd = agruparItensParaExibicao(itensOrdenados(ma)); // pedido mais novo sempre em cima, produtos repetidos somados
                         for (var li = 0; li < itensAbOrd.length; li++) {
                             var ia = itensAbOrd[li];
+                            var idsIa = '[' + ia.ids.join(',') + ']';
                             linhasAb += '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
                                 '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
                                 (ia.statusPreparo === 'entregue'
-                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ entregue</button>'
+                                    ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ entregue</button>'
                                     : (ia.statusPreparo === 'pronto'
-                                        ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#ef4444; color:#fff; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">🔴 ENTREGAR</button>'
-                                        : '<button type="button" onclick="event.stopPropagation(); mudarEstadoPorId(' + ia.idItem + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ ENTREGAR</button>')) + '</span>' +
+                                        ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'entregue\')" title="Marcar como entregue" style="background:#ef4444; color:#fff; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">🔴 ENTREGAR</button>'
+                                        : '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ ENTREGAR</button>')) + '</span>' +
                                 '</div>';
                         }
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
@@ -2306,6 +2329,19 @@
                 processarPedidos();
                 renderizar();
             }
+        }
+        function mudarEstadoVarios(ids, novoEstado) {
+            (ids || []).forEach(function(idItem) {
+                var p = estado.pedidosGlobais[idItem];
+                if (p && p.status !== 'fechado') {
+                    p.statusPreparo = novoEstado;
+                    var chv = chavePedido(estado.pedidosGlobais, idItem);
+                    estado.overrides[chv] = { status: novoEstado, t: Date.now(), ult: 0, enviando: false, mesa: p.mesa, produto: p.produto, linha: p.linha, pedidoEm: p.pedidoEm || '' };
+                    enviarStatus(chv);
+                }
+            });
+            processarPedidos();
+            renderizar();
         }
         // Envia o status e confere a resposta. A mudança só deixa de ser "reservada" na tela quando
         // a planilha realmente mostra o novo status; enquanto isso, reenvia a cada sincronização.
@@ -2478,7 +2514,7 @@
         }
         function reciboDaMesa(m, forma, tipo) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
-            m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: '' }); c.total += it.qnt * it.preco; });
+            m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
             return c;
         }
         function imprimirFechamento() {
@@ -2850,11 +2886,14 @@
             return '<svg width="18" height="18" viewBox="0 0 24 24" style="vertical-align:-3px; margin-right:4px;"><rect x="3" y="1" width="2.6" height="22" fill="#7f1d1d"/><path d="M5.6 2h15l-4 5.5 4 5.5h-15z" fill="#dc2626"/></svg>';
         }
         function clienteDaMesaAberta(m) {
+            // nome em destaque: mesmo tamanho do cabeçalho, negrito; amarelo no cartão vermelho,
+            // vermelho no cartão amarelo (pendente de entrega) — sempre contrastando com o fundo
+            var corNome = mesaTemPendenteEntrega(m) ? '#b91c1c' : '#facc15';
             if (m && m.pessoa && !m.vip) {
                 var pq = partesPessoa(m.nome), nq = String(pq.nome).replace(/^VR - /, '');
                 if (!pq.num || !nq) return '';
                 var oh = obsDeHoje(nq);
-                return '<div style="font-size:0.8rem; font-weight:normal;">' + esc(nq) + (oh ? ' - <b>' + esc(oh) + '</b>' : '') + (pq.tel ? ' 📞 ' + esc(pq.tel) : '') + '</div>';
+                return '<div style="font-size:1rem; font-weight:bold; color:' + corNome + ';">' + esc(nq) + (oh ? ' - <b>' + esc(oh) + '</b>' : '') + (pq.tel ? ' 📞 ' + esc(pq.tel) : '') + '</div>';
             }
             if (!m || m.pessoa || m.vip || m.status !== 'ocupada') return '';
             var ord = function(t) { var x = String(t).match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})/); return x ? x[3] + x[2] + x[1] + x[4] + x[5] + x[6] : ''; };
@@ -2864,7 +2903,7 @@
                 if (!de || ord(t.t) >= de) ach = t;
             });
             if (!ach || (!ach.nome && !ach.tel)) return '';
-            return '<div style="font-size:0.8rem; font-weight:normal;">' + esc(ach.nome || '') + (ach.tel ? ' 📞 ' + esc(ach.tel) : '') + '</div>';
+            return '<div style="font-size:1rem; font-weight:bold; color:' + corNome + ';">' + esc(ach.nome || '') + (ach.tel ? ' 📞 ' + esc(ach.tel) : '') + '</div>';
         }
         function rotuloChave(k) {
             k = String(k);
@@ -2883,10 +2922,9 @@
             var larg = lerConfig('papel', '80') === '58' ? '42mm' : '62mm';
             var linhas = '';
             c.itens.forEach(function(it) {
-                linhas += '<div class="r"><span>' + it.qnt + 'x ' + esc(it.produto) + '</span><span>' + brl(it.qnt * it.preco) + '</span></div>';
                 var h = soHora(it.pedidoEm);
-                if (h) linhas += '<div class="s">pedido às ' + esc(h) + '</div>';
-                if (it.obs) linhas += '<div class="s">* ' + esc(it.obs) + '</div>';
+                linhas += '<div class="r"><span>' + it.qnt + 'x ' + esc(it.produto) + '</span><span>' + (h ? esc(h) : '') + '</span></div>';
+                linhas += '<div class="s">' + brl(it.qnt * it.preco) + (it.obs ? ' · * ' + esc(it.obs) : '') + '</div>';
             });
             var dataDia = (String(c.tchau || agoraBR()).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0];
             var fech = tipo === 'FINAL' ? '<div>Fechamento: ' + esc(soHora(c.tchau)) + '</div>' + (c.forma ? '<div>Pagamento: <b>' + esc(c.forma) + '</b></div>' : '') : '<div><b>CONFERÊNCIA - conta em aberto</b></div>';
@@ -3137,6 +3175,7 @@
                     '<div style="margin-top: 0.5rem;"><label style="font-size:0.65rem;">Qtd Solicitada:</label><input type="number" id="input-qtd" value="' + estado.quantidadeCache + '" min="1" style="text-align: center;" oninput="estado.quantidadeCache = this.value"></div>' +
                     '<div style="margin-top: 0.5rem;"><label style="font-size:0.65rem;">Observação (ex.: sem cebola, sem gelo, sem álcool):</label><input type="text" id="input-obs" maxlength="60" placeholder="Opcional" value="' + esc(estado.obsCache) + '" oninput="estado.obsCache = this.value"></div>' +
                     '<button onclick="adicionarItem()" class="btn-lancar" style="margin-top:0.5rem;">Lançar Pedido</button>' +
+                    '<div style="text-align:center; margin-top:0.4rem; color:#facc15; font-weight:bold;">' + esc(nomeMesa(mesaSel)) + '</div>' +
                 '</div>') +
                 '<div class="lista-itens">' + listaHtml + '</div>' +
             '</div>';
