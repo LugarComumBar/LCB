@@ -121,6 +121,7 @@
                     var l = document.createElementNS(svgNS, 'line');
                     l.setAttribute('x1', a.x); l.setAttribute('y1', a.y); l.setAttribute('x2', b.x); l.setAttribute('y2', b.y);
                     l.setAttribute('stroke', '#b91c1c'); l.setAttribute('stroke-width', Math.max(2, tam * 0.012));
+                    l.setAttribute('pointer-events', 'none');
                     svg.appendChild(l);
                 }
                 function desenhar(ativos, pontaSolta) {
@@ -132,6 +133,12 @@
                         var c = document.createElementNS(svgNS, 'circle');
                         c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', raioPonto);
                         c.setAttribute('fill', ativo ? '#b91c1c' : '#ddd');
+                        // sem isso, o dedo "prende" no círculo tocado e, como ele é recriado a cada redesenho
+                        // (apagado e refeito do zero), o toque some assim que a 1ª bolinha é substituída —
+                        // no celular, isso fazia o arraste só registrar o primeiro ponto (cada toque isolado
+                        // funcionava porque não dava tempo de redesenhar no meio); no mouse não dava pra notar
+                        // porque o mousemove não depende de "quem" está embaixo do cursor, só da posição.
+                        c.setAttribute('pointer-events', 'none');
                         svg.appendChild(c);
                         var t = document.createElementNS(svgNS, 'text');
                         t.setAttribute('x', p.x); t.setAttribute('y', p.y);
