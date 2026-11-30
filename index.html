@@ -148,13 +148,21 @@
                 }
                 desenhar([], null);
 
-                var ativos = [], desenhando = false, travado = false;
+                var ativos = [], desenhando = false, travado = false, ultimaPos = null;
                 function pontoEm(x, y) {
                     for (var i = 0; i < pontos.length; i++) {
                         var p = pontos[i], dx = x - p.x, dy = y - p.y;
                         if (dx * dx + dy * dy <= raioToque * raioToque) return p.id;
                     }
                     return null;
+                }
+                // Distância de um ponto até o segmento a-b (e em que posição do trajeto, de 0 a 1, ela acontece).
+                function distanciaSegmento_(px, py, ax, ay, bx, by) {
+                    var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+                    var t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+                    t = Math.max(0, Math.min(1, t));
+                    var cx = ax + t * dx, cy = ay + t * dy, ddx = px - cx, ddy = py - cy;
+                    return { dist: Math.sqrt(ddx * ddx + ddy * ddy), t: t };
                 }
                 function coordLocal(clientX, clientY) {
                     var r = svg.getBoundingClientRect();
@@ -174,14 +182,27 @@
                     msg.textContent = '';
                     var p = posDoEvento(ev), c = coordLocal(p.x, p.y), id = pontoEm(c.x, c.y);
                     ativos = id ? [id] : [];
+                    ultimaPos = c;
                     desenhando = true;
                     desenhar(ativos, null);
                     ev.preventDefault();
                 }
                 function mover(ev) {
                     if (!desenhando || travado) return;
-                    var p = posDoEvento(ev), c = coordLocal(p.x, p.y), id = pontoEm(c.x, c.y);
-                    if (id && ativos.indexOf(id) < 0) ativos.push(id);
+                    var p = posDoEvento(ev), c = coordLocal(p.x, p.y);
+                    // Além de olhar só pra posição atual do dedo, confere também o caminho percorrido desde a
+                    // última posição: num arraste rápido o dedo "pula" de um lugar a outro sem passar bem em
+                    // cima de cada bolinha a cada instante, então sem isso só dava pra marcar os números
+                    // arrastando bem devagar (ou tocando um de cada vez, com a mão levantando entre eles).
+                    var candidatos = [];
+                    pontos.forEach(function (pt) {
+                        if (ativos.indexOf(pt.id) >= 0) return;
+                        var r = distanciaSegmento_(pt.x, pt.y, ultimaPos.x, ultimaPos.y, c.x, c.y);
+                        if (r.dist <= raioToque) candidatos.push({ id: pt.id, t: r.t });
+                    });
+                    candidatos.sort(function (a, b) { return a.t - b.t; });
+                    candidatos.forEach(function (cand) { ativos.push(cand.id); });
+                    ultimaPos = c;
                     desenhar(ativos, c);
                     ev.preventDefault();
                 }
