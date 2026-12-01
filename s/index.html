@@ -316,8 +316,8 @@
             if (brl2) brl2.style.display = (estado.usuario && (estado.usuario.admin || ehCont())) ? '' : 'none'; // admin, supreme e cont veem Relatórios
             if (estado.abaAtiva === 'relatorios' && !(estado.usuario && (estado.usuario.admin || ehCont()))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eR0) {} }
             var bfc = document.getElementById('btn-aba-fechamentos');
-            if (bfc) bfc.style.display = (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) ? '' : 'none'; // só admin/supreme veem Fechamentos
-            if (estado.abaAtiva === 'fechamentos' && !(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eF0) {} }
+            if (bfc) bfc.style.display = (estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme)) ? '' : 'none'; // Cont, Admin e supreme veem Fechamentos
+            if (estado.abaAtiva === 'fechamentos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eF0) {} }
             var bpr = document.getElementById('btn-aba-produtos');
             if (bpr) bpr.style.display = (estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme)) ? '' : 'none'; // Cont e Admin (e supreme) veem Produtos
             if (estado.abaAtiva === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eP0) {} }
@@ -873,7 +873,7 @@
             if (aba === 'relatorios') { if (!(estado.usuario && (estado.usuario.admin || ehCont()))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } if (estado.relModoRelatorios === 'funcionarios') carregarRelatorios(); else carregarRelatoriosPeriodo(); }
             var btnFec = document.getElementById('btn-aba-fechamentos');
             if (btnFec) btnFec.className = "btn-tab " + (aba === 'fechamentos' ? 'active-logs' : '');
-            if (aba === 'fechamentos') { if (!(estado.usuario && (estado.usuario.admin || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } carregarFechamentos(); }
+            if (aba === 'fechamentos') { if (!(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; } carregarFechamentos(); }
             var btnPr = document.getElementById('btn-aba-produtos');
             if (btnPr) btnPr.className = "btn-tab " + (aba === 'produtos' ? 'active-logs' : '');
             if (aba === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; }
@@ -1914,7 +1914,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '29/11-A';
+        var VERSAO_SITE = '30/11-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
