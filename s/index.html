@@ -1961,7 +1961,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-B';
+        var VERSAO_SITE = '02/12-C';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2533,8 +2533,8 @@
                         for (var li = 0; li < itensAbOrd.length; li++) {
                             var ia = itensAbOrd[li];
                             var idsIa = '[' + ia.ids.join(',') + ']';
-                            linhasAb += '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
-                                '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
+                            linhasAb += '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
+                                '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0; white-space:nowrap;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
                                 (ia.statusPreparo === 'entregue'
                                     ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ entregue</button>'
                                     : (ia.statusPreparo === 'pronto'
@@ -2820,11 +2820,24 @@
             if (tipo !== 'credito') estado.fechamento.creditoConceder = '';
             desenharFechamento();
         }
+        // atualiza só a linha "A cobrar" (sem redesenhar a janela inteira, pra não perder o foco de quem está digitando)
+        function atualizarAcobrarFechamento() {
+            var f = estado.fechamento, m = f && acharMesa(f.id);
+            if (!f || !m) return;
+            var ajuste = 0;
+            if (f.tipoAjuste === 'desconto') ajuste += Math.max(0, Number(f.desconto) || 0);
+            if (f.usarCredito) ajuste += Math.max(0, Number(f.creditoUsar) || 0);
+            ajuste = Math.min(ajuste, totalMesaObj(m));
+            var elLinha = document.getElementById('fech-a-cobrar'), elValor = document.getElementById('fech-a-cobrar-valor');
+            if (elLinha) elLinha.style.display = ajuste > 0 ? 'flex' : 'none';
+            if (elValor) elValor.textContent = brl(totalMesaObj(m) - ajuste);
+        }
         function ajusteValorInput(v) {
             if (!estado.fechamento) return;
             v = String(v || '').replace(',', '.');
             if (estado.fechamento.tipoAjuste === 'desconto') estado.fechamento.desconto = v;
             else if (estado.fechamento.tipoAjuste === 'credito') estado.fechamento.creditoConceder = v;
+            atualizarAcobrarFechamento();
         }
         function alternarUsarCredito(checked) {
             if (!estado.fechamento) return;
@@ -2840,6 +2853,7 @@
         function creditoUsarInput(v) {
             if (!estado.fechamento) return;
             estado.fechamento.creditoUsar = String(v || '').replace(',', '.');
+            atualizarAcobrarFechamento();
         }
         function desenharFechamento() {
             var el = document.getElementById('janela-fechamento');
@@ -2898,7 +2912,7 @@
                 '<h3 style="margin-bottom:0.5rem;">Fechar ' + esc(nomeMesa(m)) + '</h3>' + (m.vip ? '<div style="font-size:0.75rem; margin-bottom:0.5rem;">⭐ Conta VIP (mensal): vai para a aba VIP e não entra no caixa do dia.</div>' : '') +
                 '<div style="display:flex; flex-direction:column; gap:0.2rem; margin-bottom:0.5rem;">' + linhas + '</div>' +
                 '<div style="display:flex; justify-content:space-between; font-weight:bold; border-top:1px dashed #000; padding-top:0.4rem;"><span>TOTAL</span><span>' + brl(totalMesaObj(m)) + '</span></div>' +
-                (ajusteAtivo > 0 ? '<div style="display:flex; justify-content:space-between; font-weight:bold; color:#0369a1;"><span>A cobrar (com desconto/crédito)</span><span>' + brl(totalMesaObj(m) - ajusteAtivo) + '</span></div>' : '') +
+                '<div id="fech-a-cobrar" style="display:' + (ajusteAtivo > 0 ? 'flex' : 'none') + '; justify-content:space-between; font-weight:bold; color:#0369a1;"><span>A cobrar (com desconto/crédito)</span><span id="fech-a-cobrar-valor">' + brl(totalMesaObj(m) - ajusteAtivo) + '</span></div>' +
                 (m.itens.length > 0 && !m.vip ? '<div style="border:2px dashed #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem;">' +
                     '<div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem;">➗ Dividir conta</div>' +
                     '<div style="display:flex; gap:0.5rem;">' +
