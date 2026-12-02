@@ -30,6 +30,17 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
         html, body { max-width: 100%; overflow-x: hidden; }
+        /* bonequinho de espera: anima enquanto o sistema confere a senha e carrega os dados, pra distrair quem está esperando */
+        .lcb-loader { display: flex; align-items: center; justify-content: center; height: 3rem; margin: 0.4rem 0; }
+        .lcb-loader-boneco { position: relative; width: 1.6rem; height: 2.6rem; animation: lcb-pular 0.5s ease-in-out infinite; }
+        .lcb-loader-cabeca { position: absolute; top: 0; left: 0.35rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: #f1c73d; }
+        .lcb-loader-corpo { position: absolute; top: 0.85rem; left: 0.25rem; width: 1.1rem; height: 1rem; border-radius: 0.25rem; background: #009c3b; }
+        .lcb-loader-perna { position: absolute; top: 1.75rem; width: 0.35rem; height: 0.75rem; border-radius: 0.15rem; background: #1d3f9e; transform-origin: top center; }
+        .lcb-loader-perna-1 { left: 0.3rem; animation: lcb-perna1 0.5s ease-in-out infinite; }
+        .lcb-loader-perna-2 { left: 0.9rem; animation: lcb-perna2 0.5s ease-in-out infinite; }
+        @keyframes lcb-pular { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.3rem); } }
+        @keyframes lcb-perna1 { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
+        @keyframes lcb-perna2 { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
         body { background-color: #dc2626; color: #000; min-height: 100vh; display: flex; flex-direction: column; }
         header { background-color: #b91c1c; border-bottom: 2px solid #991b1b; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
         h1 { font-size: 1.5rem; font-weight: bold; color: #facc15; }
@@ -144,11 +155,16 @@
             <button id="btn-aba-abertas" class="btn-tab" onclick="mudarAba('abertas')">📋 Abertas</button>
             <button id="btn-aba-vip" class="btn-tab" onclick="mudarAba('vip')">⭐ VIPs</button>
             <button id="btn-aba-finalizadas" class="btn-tab" onclick="mudarAba('finalizadas')">✅ Finalizadas</button>
-            <button id="btn-aba-relatorios" class="btn-tab" style="display:none;" onclick="mudarAba('relatorios')">📊 Relatórios</button>
-            <button id="btn-aba-fechamentos" class="btn-tab" style="display:none;" onclick="mudarAba('fechamentos')">🏁 Fechamentos</button>
-            <button id="btn-aba-produtos" class="btn-tab" style="display:none;" onclick="mudarAba('produtos')">📦 Produtos</button>
+            <div id="menu-admin-wrap" style="position:relative; display:none;">
+                <button id="btn-menu-admin" class="btn-tab" style="background:#facc15; font-weight:800;" onclick="alternarMenuAdmin()">🛠️ ADMIN ▾</button>
+                <div id="menu-admin-painel" style="display:none; position:absolute; top:110%; left:0; z-index:40; background:#fff; border:2px solid #000; border-radius:0.5rem; padding:0.4rem; flex-direction:column; gap:0.3rem; min-width:11rem; box-shadow:0 4px 10px rgba(0,0,0,0.35);">
+                    <button id="btn-aba-relatorios" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('relatorios')">📊 Relatórios</button>
+                    <button id="btn-aba-fechamentos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('fechamentos')">🏁 Fechamentos</button>
+                    <button id="btn-aba-produtos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('produtos')">📦 Produtos</button>
+                    <button class="btn-dia" id="btn-dia" style="width:100%;" onclick="fecharMenuAdmin(); finalizarDia()">🏁 Finalizar Dia</button>
+                </div>
+            </div>
             <button id="btn-aba-logs" class="btn-tab" style="display:none;" onclick="mudarAba('logs')">🛡️ Logs</button>
-            <button class="btn-dia" id="btn-dia" onclick="finalizarDia()">🏁 Finalizar Dia</button>
             <span id="info-usuario" class="sync-status" style="background:#fff;"></span>
             <button class="btn-tab" id="btn-som" onclick="alternarSom()" title="Ligar/desligar os avisos sonoros">🔔 Som</button>
             <button class="btn-tab" id="btn-instalar" onclick="instalarApp()" style="display:none; background:#facc15;" title="Instalar este sistema como aplicativo no aparelho">📲 Instalar app</button>
@@ -252,6 +268,11 @@
                 }).catch(function() { return res; });
             });
         };
+        // bonequinho animado, pra mostrar durante a espera de resposta do servidor (login e carregamento inicial)
+        function lcbLoaderHtml_(texto) {
+            return '<div class="lcb-loader"><div class="lcb-loader-boneco"><div class="lcb-loader-cabeca"></div><div class="lcb-loader-corpo"></div><div class="lcb-loader-perna lcb-loader-perna-1"></div><div class="lcb-loader-perna lcb-loader-perna-2"></div></div></div>' +
+                (texto ? '<div style="text-align:center;">' + texto + '</div>' : '');
+        }
         function pedirChave(aviso) {
             var existente = document.getElementById('janela-chave');
             if (existente) {
@@ -270,7 +291,8 @@
                 '<label style="font-size:0.85rem;">Senha:</label>' +
                 '<input type="password" id="input-chave" autocomplete="current-password" style="width:100%; margin:0.25rem 0 0.4rem;" onkeydown="if(event.key===\'Enter\') entrarComChave()">' +
                 '<label style="display:block; font-size:0.85rem; margin-bottom:0.75rem;"><input type="checkbox" id="chk-ver-senha" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="document.getElementById(\'input-chave\').type = this.checked ? \'text\' : \'password\'"> Mostrar senha</label>' +
-                '<button type="button" onclick="entrarComChave()" style="background:#facc15; border:2px solid #000; width:100%;">Entrar</button></div>';
+                '<button type="button" onclick="entrarComChave()" style="background:#facc15; border:2px solid #000; width:100%;">Entrar</button>' +
+                '<div id="chave-loader" style="display:none;"></div></div>';
             document.body.appendChild(el);
             document.body.classList.add('bloqueado');
             var inp = document.getElementById('input-usuario');
@@ -281,7 +303,9 @@
             var v = String((document.getElementById('input-chave') || {}).value || '').trim();
             if (!u || !v) return;
             var btn = document.querySelector('#janela-chave button');
+            var loaderEl = document.getElementById('chave-loader');
             if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+            if (loaderEl) { loaderEl.style.display = ''; loaderEl.innerHTML = lcbLoaderHtml_('Carregando o sistema...'); }
             CHAVE = v; USUARIO = u;
             guardarSessao(u, v); // precisa gravar já (senão o próprio fetch acha que "virou o dia" e cancela o pedido antes de mandar)
             // só sai da tela de login e mostra o sistema DEPOIS que o servidor confirmar a senha — nunca antes
@@ -295,7 +319,9 @@
                 // senha errada/bloqueado/off/desligado: o próprio fetch já trocou a tela de login pelo aviso certo.
                 // Se foi só falha de rede (sem resposta), a tela continua igual: só libera o botão de novo.
                 var btn2 = document.querySelector('#janela-chave button');
+                var loaderEl2 = document.getElementById('chave-loader');
                 if (btn2) { btn2.disabled = false; btn2.textContent = 'Entrar'; }
+                if (loaderEl2) { loaderEl2.style.display = 'none'; loaderEl2.innerHTML = ''; }
             });
         }
         function sair() {
@@ -305,6 +331,20 @@
             location.reload();
         }
         function ehCont() { return !!(estado.usuario && estado.usuario.cont); } // papel "cont": só visualiza Abertas/VIP/Finalizadas, fecha comandas, finaliza o dia e usa Relatórios por completo
+        // menu retrátil "ADMIN" (Relatórios, Fechamentos, Produtos, Finalizar Dia)
+        function alternarMenuAdmin() {
+            var p = document.getElementById('menu-admin-painel');
+            if (!p) return;
+            p.style.display = (p.style.display === 'flex') ? 'none' : 'flex';
+        }
+        function fecharMenuAdmin() {
+            var p = document.getElementById('menu-admin-painel');
+            if (p) p.style.display = 'none';
+        }
+        document.addEventListener('click', function(ev) {
+            var w = document.getElementById('menu-admin-wrap');
+            if (w && !w.contains(ev.target)) fecharMenuAdmin();
+        });
         function atualizarUsuario() {
             var el = document.getElementById('info-usuario');
             if (!el) return;
@@ -323,6 +363,11 @@
             if (estado.abaAtiva === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { estado.abaAtiva = 'caixa'; try { mudarAba('caixa'); } catch (eP0) {} }
             var bd = document.getElementById('btn-dia');
             if (bd) bd.style.display = (estado.usuario && !estado.usuario.admin && !ehCont()) ? 'none' : ''; // user não vê Finalizar Dia; admin e cont veem
+            // menu retrátil "ADMIN": junta Relatórios/Fechamentos/Produtos/Finalizar Dia; só admin, cont e supreme veem o botão
+            var podeMenuAdmin = !!(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme));
+            var mw = document.getElementById('menu-admin-wrap');
+            if (mw) mw.style.display = podeMenuAdmin ? '' : 'none';
+            if (!podeMenuAdmin) fecharMenuAdmin();
             // papel "cont": só lança/edita pedido em lugar nenhum, então some com Caixa/Cozinha/Bar e já abre direto em "Abertas"
             ['btn-aba-caixa', 'btn-aba-cozinha', 'btn-aba-bar'].forEach(function(id) {
                 var b = document.getElementById(id);
@@ -1118,20 +1163,22 @@
             imprimirVariosDiasSeq_(lista, 0);
         }
         // resumo (igual ao impresso em "Finalizar Dia": vendas por forma de pagamento, bar/cozinha/caixa) de 1 ou vários dias já fechados
-        function imprimirResumoFechamentos_(separadores, titulo) {
+        function imprimirResumoFechamentos_(separadores, titulo, dataTexto) {
             fetch(API_URL + '?acao=resumo_fechamentos&separadores=' + encodeURIComponent(separadores))
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     if (!r || r.result !== 'success') { alert((r && r.error) || 'Não foi possível gerar o resumo.'); return; }
-                    imprimirHtml(htmlResumoDia({ detalhe: r.detalhe }, []), titulo);
+                    imprimirHtml(htmlResumoDia({ detalhe: r.detalhe, dataTexto: dataTexto }, []), titulo);
                 })
                 .catch(function() { alert('Falha de conexão ao gerar o resumo.'); });
         }
-        function imprimirResumoFechamento(sep) { imprimirResumoFechamentos_(sep, 'Resumo do fechamento'); }
+        function imprimirResumoFechamento(sep, dataTexto) { imprimirResumoFechamentos_(sep, 'Resumo do fechamento', dataTexto); }
         function imprimirResumoPeriodo() {
             var lista = fechamentosFiltrados();
             if (!lista.length) { alert('Nenhum fechamento nesse período.'); return; }
-            imprimirResumoFechamentos_(lista.map(function(d) { return d.separador; }).join('||'), 'Resumo do período');
+            var datas = lista.map(function(d) { return d.data; });
+            var rotuloPeriodo = datas.length > 1 ? (datas[datas.length - 1] + ' a ' + datas[0]) : datas[0];
+            imprimirResumoFechamentos_(lista.map(function(d) { return d.separador; }).join('||'), 'Resumo do período', rotuloPeriodo);
         }
         function fechamentosPaginaHtml() {
             var F = estado.fechamentos, papel = lerConfig('papel', '80');
@@ -1160,7 +1207,7 @@
                     '<button onclick="alternarDetalheFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000;">' + (exp ? '🔽 Ocultar' : '▶️ Ver comandas') + '</button>' +
                     '<div style="display:flex; gap:0.5rem;">' +
                         '<button onclick="imprimirTodasDoDia(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir tudo</button>' +
-                        '<button onclick="imprimirResumoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">📋 Resumo</button>' +
+                        '<button onclick="imprimirResumoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', \'' + esc(d.data).replace(/'/g, "\\'") + '\')" style="background:#fff; border:2px solid #000; flex:1;">📋 Resumo</button>' +
                     '</div>' +
                     (exp ? '<div>' + comandasHtml + '</div>' : '') +
                 '</div>';
@@ -1914,7 +1961,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '30/11-A';
+        var VERSAO_SITE = '02/12-B';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2739,6 +2786,60 @@
             el.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; z-index:60; padding:1rem;';
             document.body.appendChild(el);
             desenharFechamento();
+            // consulta o saldo de crédito guardado desse cliente (se houver), pra oferecer "usar" no fechamento
+            if (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
+                var nomeCliIni = nomeClienteDaMesa(mesaObj);
+                if (nomeCliIni) {
+                    fetch(API_URL + '?acao=credito_saldo&nome=' + encodeURIComponent(nomeCliIni))
+                        .then(function(res) { return res.json(); })
+                        .then(function(r) {
+                            if (r && r.result === 'success' && estado.fechamento && estado.fechamento.id === id) {
+                                estado.fechamento.saldoCredito = Number(r.saldo) || 0;
+                                desenharFechamento();
+                            }
+                        })
+                        .catch(function() {});
+                }
+            }
+        }
+        // nome do cliente "dono" da comanda (pessoa ou VIP), pra guardar/usar crédito; mesa numerada sem nome não tem
+        function nomeClienteDaMesa(m) {
+            if (!m) return '';
+            if (m.vip) return limparNome(String(m.id).replace(/^VIP-/i, ''));
+            if (m.pessoa) {
+                var nm = String(partesPessoa(m.nome).nome || '');
+                if (/^VR - /.test(nm)) return ''; // venda rápida avulsa: sem cliente fixo
+                return limparNome(nm);
+            }
+            return '';
+        }
+        function escolherTipoAjuste(tipo) {
+            if (!estado.fechamento) return;
+            estado.fechamento.tipoAjuste = tipo;
+            if (tipo !== 'desconto') estado.fechamento.desconto = '';
+            if (tipo !== 'credito') estado.fechamento.creditoConceder = '';
+            desenharFechamento();
+        }
+        function ajusteValorInput(v) {
+            if (!estado.fechamento) return;
+            v = String(v || '').replace(',', '.');
+            if (estado.fechamento.tipoAjuste === 'desconto') estado.fechamento.desconto = v;
+            else if (estado.fechamento.tipoAjuste === 'credito') estado.fechamento.creditoConceder = v;
+        }
+        function alternarUsarCredito(checked) {
+            if (!estado.fechamento) return;
+            estado.fechamento.usarCredito = checked;
+            if (checked) {
+                var m = acharMesa(estado.fechamento.id);
+                estado.fechamento.creditoUsar = Math.min(Number(estado.fechamento.saldoCredito) || 0, m ? totalMesaObj(m) : 0);
+            } else {
+                estado.fechamento.creditoUsar = '';
+            }
+            desenharFechamento();
+        }
+        function creditoUsarInput(v) {
+            if (!estado.fechamento) return;
+            estado.fechamento.creditoUsar = String(v || '').replace(',', '.');
         }
         function desenharFechamento() {
             var el = document.getElementById('janela-fechamento');
@@ -2770,10 +2871,34 @@
                     '<input type="text" id="fech-livre" maxlength="60" autocomplete="off" placeholder="Ex.: saiu sem pagar, fiado - João, cortesia" value="' + esc(f.livre || '') + '" oninput="fechamentoLivre(this.value)" style="width:100%; box-sizing:border-box;">' +
                     '<div style="font-size:0.7rem; margin-top:0.25rem;">Se escrever aqui, vale o que estiver escrito e dá para confirmar sem escolher uma forma acima.</div></div>';
             }
+            // só ADMIN (e supreme): desconto pontual (não guardado) ou crédito ao cliente (guardado, abatido em visita futura)
+            var nomeCliFech = nomeClienteDaMesa(m), tipoAj = f.tipoAjuste || '', ajusteAtivo = 0;
+            if (tipoAj === 'desconto') ajusteAtivo += Math.max(0, Number(f.desconto) || 0);
+            if (f.usarCredito) ajusteAtivo += Math.max(0, Number(f.creditoUsar) || 0);
+            ajusteAtivo = Math.min(ajusteAtivo, totalMesaObj(m));
+            if (m.itens.length > 0 && !teste && estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
+                botoes += '<div style="margin-top:0.6rem; background:#e0f2fe; border:2px solid #0369a1; border-radius:0.5rem; padding:0.5rem;">' +
+                    '<label style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:0.3rem;">Desconto ou crédito ao cliente (opcional)</label>' +
+                    '<div style="display:flex; gap:0.4rem; margin-bottom:0.3rem; flex-wrap:wrap;">' +
+                        '<button type="button" onclick="escolherTipoAjuste(\'\')" style="flex:1; min-width:5rem; border:2px solid #000; padding:0.35rem; background:' + (!tipoAj ? '#4ade80' : '#fff') + ';">Nenhum</button>' +
+                        '<button type="button" onclick="escolherTipoAjuste(\'desconto\')" style="flex:1; min-width:5rem; border:2px solid #000; padding:0.35rem; background:' + (tipoAj === 'desconto' ? '#4ade80' : '#fff') + ';">Desconto</button>' +
+                        (nomeCliFech ? '<button type="button" onclick="escolherTipoAjuste(\'credito\')" style="flex:1; min-width:5rem; border:2px solid #000; padding:0.35rem; background:' + (tipoAj === 'credito' ? '#4ade80' : '#fff') + ';">Dar crédito</button>' : '') +
+                    '</div>' +
+                    (tipoAj === 'desconto' ? '<input type="number" min="0" step="0.01" placeholder="Valor do desconto (R$)" value="' + esc(f.desconto || '') + '" oninput="ajusteValorInput(this.value)" style="width:100%; box-sizing:border-box;">' : '') +
+                    (tipoAj === 'credito' ? '<input type="number" min="0" step="0.01" placeholder="Valor a conceder de crédito (R$)" value="' + esc(f.creditoConceder || '') + '" oninput="ajusteValorInput(this.value)" style="width:100%; box-sizing:border-box;">' +
+                        '<div style="font-size:0.7rem; margin-top:0.2rem;">Fica guardado para ' + esc(nomeCliFech) + ' usar numa compra futura; não muda o total de hoje.</div>' : '') +
+                    (nomeCliFech && Number(f.saldoCredito) > 0 ? '<div style="margin-top:0.4rem; padding-top:0.4rem; border-top:1px dashed #0369a1; font-size:0.8rem;">' +
+                        '💳 Crédito disponível de ' + esc(nomeCliFech) + ': <b>' + brl(f.saldoCredito) + '</b>' +
+                        '<label style="display:block; margin-top:0.3rem;"><input type="checkbox" id="fech-usar-credito" ' + (f.usarCredito ? 'checked' : '') + ' onchange="alternarUsarCredito(this.checked)" style="width:auto; display:inline-block; margin-right:0.4rem;"> Usar nesse fechamento (abate do total)</label>' +
+                        (f.usarCredito ? '<input type="number" min="0" step="0.01" max="' + Math.min(Number(f.saldoCredito) || 0, totalMesaObj(m)) + '" value="' + esc(f.creditoUsar != null ? f.creditoUsar : '') + '" oninput="creditoUsarInput(this.value)" style="width:100%; box-sizing:border-box; margin-top:0.3rem;">' : '') +
+                    '</div>' : '') +
+                '</div>';
+            }
             el.innerHTML = '<div style="background:#fff; border:3px solid #000; border-radius:0.75rem; padding:1rem; width:100%; max-width:26rem; color:#000; max-height:90vh; overflow:auto;">' +
                 '<h3 style="margin-bottom:0.5rem;">Fechar ' + esc(nomeMesa(m)) + '</h3>' + (m.vip ? '<div style="font-size:0.75rem; margin-bottom:0.5rem;">⭐ Conta VIP (mensal): vai para a aba VIP e não entra no caixa do dia.</div>' : '') +
                 '<div style="display:flex; flex-direction:column; gap:0.2rem; margin-bottom:0.5rem;">' + linhas + '</div>' +
                 '<div style="display:flex; justify-content:space-between; font-weight:bold; border-top:1px dashed #000; padding-top:0.4rem;"><span>TOTAL</span><span>' + brl(totalMesaObj(m)) + '</span></div>' +
+                (ajusteAtivo > 0 ? '<div style="display:flex; justify-content:space-between; font-weight:bold; color:#0369a1;"><span>A cobrar (com desconto/crédito)</span><span>' + brl(totalMesaObj(m) - ajusteAtivo) + '</span></div>' : '') +
                 (m.itens.length > 0 && !m.vip ? '<div style="border:2px dashed #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem;">' +
                     '<div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem;">➗ Dividir conta</div>' +
                     '<div style="display:flex; gap:0.5rem;">' +
@@ -2856,6 +2981,27 @@
                 })
                 .catch(function() { alert('Falha de conexão ao transformar em VIP. Tente de novo.'); });
         }
+        // Caminho inverso: transforma uma conta VIP de volta em comanda normal (digitando o nome do cliente
+        // em "Outra forma de pagamento"). Mantém os itens, abre um novo número de comanda normal na aba Caixa.
+        function converterVipParaNormal(mesaObj, idAlvo) {
+            var nomeAtual = String(idAlvo).replace(/^VIP-/i, '');
+            var novoNumero = proximoNumero('');
+            var novaChave = 'Pessoa: Comanda ' + fmtNum(novoNumero) + ' - ' + limparNome(nomeAtual);
+            if (!confirm('Voltar essa conta VIP a ser uma comanda normal (Comanda ' + fmtNum(novoNumero) + ' - ' + limparNome(nomeAtual) + ')?\nOs itens são mantidos e ela passa a aparecer na aba Caixa / Comandas.')) return;
+            fetch(API_URL + '?acao=vip_reverter&mesa=' + encodeURIComponent(idAlvo) + '&nova=' + encodeURIComponent(novaChave))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (!r || r.result !== 'success') { alert((r && r.error) || 'Não foi possível voltar para comanda normal.'); return; }
+                    estado.pedidosGlobais.forEach(function(p) { if (String(p.mesa) === String(idAlvo)) p.mesa = novaChave; });
+                    estado.pessoasNovas = estado.pessoasNovas.filter(function(n) { return n !== idAlvo; });
+                    if (estado.pessoasNovas.indexOf(novaChave) < 0) estado.pessoasNovas.push(novaChave);
+                    estado.mesaSelecionadaId = novaChave;
+                    processarPedidos();
+                    mudarAba('caixa');
+                    sincronizar();
+                })
+                .catch(function() { alert('Falha de conexão ao voltar para comanda normal. Tente de novo.'); });
+        }
         function reciboDaMesa(m, forma, tipo) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
@@ -2917,9 +3063,27 @@
                 converterEmVip(mesaObj, idAlvoVip);
                 return;
             }
+            // admin escreveu o nome do cliente (dono da conta VIP) em vez de forma de pagamento: volta a ser comanda normal
+            if (livre && mesaObj.vip) {
+                var idAlvoVipRev = mesaObj.pessoa ? mesaObj.id : (mesaObj.idExibicao || mesaObj.id);
+                var nomeVipAtual = limparNome(String(idAlvoVipRev).replace(/^VIP-/i, '')).toUpperCase();
+                if (limparNome(livre).toUpperCase() === nomeVipAtual) {
+                    fecharJanelaFechamento();
+                    estado.fechamento = null;
+                    converterVipParaNormal(mesaObj, idAlvoVipRev);
+                    return;
+                }
+            }
             if (precisaForma && !f.forma && !livre) { alert('Selecione a forma de pagamento: Débito, Crédito, PIX ou Dinheiro.'); return; }
             var forma = precisaForma ? (livre || f.forma) : '';
             if (teste) forma = 'Teste'; // comanda de teste: sempre registrada como TESTE
+            // desconto (não guardado) e crédito do cliente (concedido agora / usado agora): só admin/supreme, nunca em comanda de teste
+            var desconto = 0, creditoConceder = 0, creditoUsar = 0;
+            if (!teste && estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
+                if (f.tipoAjuste === 'desconto') desconto = Math.max(0, Number(f.desconto) || 0);
+                if (f.tipoAjuste === 'credito') creditoConceder = Math.max(0, Number(f.creditoConceder) || 0);
+                if (f.usarCredito) creditoUsar = Math.max(0, Number(f.creditoUsar) || 0);
+            }
             fecharJanelaFechamento();
             estado.fechamento = null;
             var idAlvo = mesaObj.pessoa ? mesaObj.id : (mesaObj.idExibicao || mesaObj.id);
@@ -2964,7 +3128,8 @@
             };
             var aposFechar = function() { sincronizar(); };
             // GET primeiro (o servidor novo também gera o PDF no Drive); se o script for antigo, usa o POST de antes
-            fetch(API_URL + '?acao=fechar_mesa&mesa=' + encodeURIComponent(idAlvo) + '&forma=' + encodeURIComponent(livre ? '' : forma) + (livre ? '&forma_livre=' + encodeURIComponent(livre) : '') + (descartar ? '&descartar=1' : ''))
+            fetch(API_URL + '?acao=fechar_mesa&mesa=' + encodeURIComponent(idAlvo) + '&forma=' + encodeURIComponent(livre ? '' : forma) + (livre ? '&forma_livre=' + encodeURIComponent(livre) : '') + (descartar ? '&descartar=1' : '') +
+                (desconto ? '&desconto=' + encodeURIComponent(desconto) : '') + (creditoConceder ? '&credito_conceder=' + encodeURIComponent(creditoConceder) : '') + (creditoUsar ? '&credito_usar=' + encodeURIComponent(creditoUsar) : ''))
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     if (r && r.result === 'success') { aposFechar(); return; }
@@ -3416,7 +3581,8 @@
                 '.c{text-align:center}.r{display:flex;justify-content:space-between;gap:4px;margin:2px 0}.b{font-weight:bold}' +
                 'hr{border:0;border-top:1px dashed #000;margin:5px 0}.t{font-size:15px;font-weight:bold}</style></head><body>' +
                 '<div class="c t">FECHAMENTO DE UM LONGO DIA COMUNISTA</div><hr>' +
-                '<div class="c">' + esc(agoraBR()) + '</div>' +
+                '<div class="c b">Dia: ' + esc(r.dataTexto || agoraBR().substring(0, 10)) + '</div>' +
+                '<div class="c" style="font-size:11px;">Impresso em: ' + esc(agoraBR()) + '</div>' +
                 '<hr><div class="r t"><span>Vendas total</span><span>' + brl(totalVendas) + '</span></div><hr>' +
                 lin('Pix', brl(vf('PIX'))) + lin('Deb', brl(vf('Débito'))) + lin('Cre', brl(vf('Crédito'))) + lin('Din', brl(vf('Dinheiro'))) +
                 '<hr>' + lin('Em aberto', brl(emAberto)) + lin('Contas VIP (consumo do dia)', brl(totVip)) +
