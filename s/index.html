@@ -1961,7 +1961,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-C';
+        var VERSAO_SITE = '02/12-D';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2533,8 +2533,8 @@
                         for (var li = 0; li < itensAbOrd.length; li++) {
                             var ia = itensAbOrd[li];
                             var idsIa = '[' + ia.ids.join(',') + ']';
-                            linhasAb += '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
-                                '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0; white-space:nowrap;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
+                            linhasAb += '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:0.5rem; font-size:0.85rem;"><span>' + ia.qnt + 'x ' + esc(ia.produto) + (ia.obs ? ' <small>(📝 ' + esc(ia.obs) + ')</small>' : '') + '</span>' +
+                                '<span style="display:flex; gap:0.3rem; align-items:center; flex-shrink:0; white-space:nowrap; margin-left:auto;"><span class="badge" style="background:' + corStatus(ia.statusPreparo || 'pendente') + ';">' + String(ia.statusPreparo || 'pendente').toUpperCase() + '</span>' +
                                 (ia.statusPreparo === 'entregue'
                                     ? '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'pendente\')" title="Desfazer (voltar para pendente)" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✅ entregue</button>'
                                     : (ia.statusPreparo === 'pronto'
@@ -2543,7 +2543,7 @@
                                 '</div>';
                         }
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
-                            '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(totalMesaObj(ma)) + '</span>' : '<strong>' + brl(totalMesaObj(ma)) + '</strong>') + '</div>' +
+                            '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + creditoBadgeHtml(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(totalMesaObj(ma)) + '</span>' : '<strong>' + brl(totalMesaObj(ma)) + '</strong>') + '</div>' +
                             (ma.abertaEm ? '<small>Aberta em ' + esc(ma.abertaEm) + '</small>' : '') +
                             (comandaVencida(ma) ? '<div style="width:100%; box-sizing:border-box; text-align:center; font-size:1.4rem; line-height:1.1; letter-spacing:0.01em; padding:0.25rem 0; white-space:nowrap;">⚠️ ATENÇÃO +12h</div>' : '') +
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasAb + '</div>' +
@@ -2788,9 +2788,9 @@
             desenharFechamento();
             // consulta o saldo de crédito guardado desse cliente (se houver), pra oferecer "usar" no fechamento
             if (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
-                var nomeCliIni = nomeClienteDaMesa(mesaObj);
+                var nomeCliIni = nomeClienteDaMesa(mesaObj), telCliIni = telClienteDaMesa(mesaObj);
                 if (nomeCliIni) {
-                    fetch(API_URL + '?acao=credito_saldo&nome=' + encodeURIComponent(nomeCliIni))
+                    fetch(API_URL + '?acao=credito_saldo&nome=' + encodeURIComponent(nomeCliIni) + '&tel=' + encodeURIComponent(telCliIni || ''))
                         .then(function(res) { return res.json(); })
                         .then(function(r) {
                             if (r && r.result === 'success' && estado.fechamento && estado.fechamento.id === id) {
@@ -2812,6 +2812,37 @@
                 return limparNome(nm);
             }
             return '';
+        }
+        // telefone do cliente "dono" da comanda (quando foi informado na própria comanda), pra desempatar clientes com o mesmo nome
+        function telClienteDaMesa(m) {
+            if (!m || m.vip || !m.pessoa) return '';
+            var p = partesPessoa(m.nome);
+            if (/^VR - /.test(String(p.nome || ''))) return '';
+            return p.tel || '';
+        }
+        // badge de crédito disponível, mostrado embaixo do nome do cliente no cartão da comanda aberta (Caixa/Comandas/VIP).
+        // busca 1 vez por cliente (nome+telefone) e guarda em estado.creditosCache pra não repetir a consulta a cada redesenho.
+        function creditoBadgeHtml(ma) {
+            if (!estado.usuario || !(estado.usuario.admin || estado.usuario.supreme)) return '';
+            var nome = nomeClienteDaMesa(ma);
+            if (!nome) return '';
+            var tel = telClienteDaMesa(ma);
+            var chaveCache = nome.toUpperCase() + '|' + (tel || '');
+            if (!estado.creditosCache) estado.creditosCache = {};
+            var v = estado.creditosCache[chaveCache];
+            if (v === undefined) {
+                estado.creditosCache[chaveCache] = null; // marca "buscando" pra não disparar outra consulta igual
+                fetch(API_URL + '?acao=credito_saldo&nome=' + encodeURIComponent(nome) + '&tel=' + encodeURIComponent(tel || ''))
+                    .then(function(res) { return res.json(); })
+                    .then(function(r) {
+                        estado.creditosCache[chaveCache] = (r && r.result === 'success') ? (Number(r.saldo) || 0) : 0;
+                        renderizar();
+                    })
+                    .catch(function() { estado.creditosCache[chaveCache] = 0; });
+                return '';
+            }
+            if (!v) return '';
+            return '<div style="font-size:0.8rem; font-weight:bold; color:#166534;">💳 Crédito: ' + brl(v) + '</div>';
         }
         function escolherTipoAjuste(tipo) {
             if (!estado.fechamento) return;
@@ -3016,15 +3047,28 @@
                 })
                 .catch(function() { alert('Falha de conexão ao voltar para comanda normal. Tente de novo.'); });
         }
-        function reciboDaMesa(m, forma, tipo) {
+        // ajuste (opcional): {desconto, creditoUsar} aplicado nesse fechamento — mostra subtotal + desconto/crédito no recibo impresso
+        function reciboDaMesa(m, forma, tipo, ajuste) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
+            var desc = Math.max(0, Number(ajuste && ajuste.desconto) || 0), cred = Math.max(0, Number(ajuste && ajuste.creditoUsar) || 0);
+            if (desc || cred) {
+                c.bruto = c.total;
+                c.descontoAplicado = Math.min(desc, c.bruto);
+                c.creditoAplicado = Math.min(cred, Math.max(0, c.bruto - c.descontoAplicado));
+                c.total = c.bruto - c.descontoAplicado - c.creditoAplicado;
+            }
             return c;
         }
         function imprimirFechamento() {
             var f = estado.fechamento, m = f && acharMesa(f.id);
             if (!m || m.itens.length === 0) { alert('Nenhum item lançado para imprimir.'); return; }
-            var rcFech = reciboDaMesa(m, f.forma), tpFech = f.forma ? 'FINAL' : 'CONFERENCIA';
+            var ajusteImp = {};
+            if (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
+                if (f.tipoAjuste === 'desconto') ajusteImp.desconto = Math.max(0, Number(f.desconto) || 0);
+                if (f.usarCredito) ajusteImp.creditoUsar = Math.max(0, Number(f.creditoUsar) || 0);
+            }
+            var rcFech = reciboDaMesa(m, f.forma, '', ajusteImp), tpFech = f.forma ? 'FINAL' : 'CONFERENCIA';
             imprimirHtml(htmlRecibo(rcFech, tpFech), '', textoRecibo(rcFech, tpFech));
         }
         // Passo 2: confirma (exige a forma de pagamento) e fecha
@@ -3106,7 +3150,7 @@
             }
             // recibo final (impressão automática ao fechar, se marcada)
             if (lerConfig('autoimp', '0') === '1' && mesaObj.itens.length > 0) {
-                var rcb = reciboDaMesa(mesaObj, forma); if (teste) rcb.teste = true;
+                var rcb = reciboDaMesa(mesaObj, forma, '', { desconto: desconto, creditoUsar: creditoUsar }); if (teste) rcb.teste = true;
                 imprimirHtml(htmlRecibo(rcb, 'FINAL'), '', textoRecibo(rcb, 'FINAL'));
             }
 
@@ -3465,6 +3509,12 @@
                 out.push('  ' + brl(it.qnt * it.preco) + (it.obs ? ' * ' + it.obs : ''));
             });
             out.push(linha);
+            if (c.descontoAplicado || c.creditoAplicado) {
+                var subVal = brl(c.bruto);
+                out.push(pad('Subtotal', Math.max(1, cols - subVal.length)) + subVal);
+                if (c.descontoAplicado) { var dVal = '-' + brl(c.descontoAplicado); out.push(pad('Desconto', Math.max(1, cols - dVal.length)) + dVal); }
+                if (c.creditoAplicado) { var cVal = '-' + brl(c.creditoAplicado); out.push(pad('Credito usado', Math.max(1, cols - cVal.length)) + cVal); }
+            }
             var totVal = brl(c.total);
             out.push(pad('TOTAL', Math.max(1, cols - totVal.length)) + totVal);
             out.push(linha);
@@ -3503,7 +3553,12 @@
                 '<div class="c t">LUGAR COMUM BAR</div>' + (c.teste ? '<div class="c t">*** TESTE ***</div>' : '') + '<div class="c"><b>' + esc(rotuloChave(c.mesa)) + '</b></div><hr>' +
                 '<div>Data: ' + esc(dataDia) + '</div>' +
                 '<div>Abertura: ' + esc(soHora(c.abertura)) + '</div>' + fech + '<hr>' +
-                linhas + '<hr><div class="r t"><span>TOTAL</span><span>' + brl(c.total) + '</span></div><hr>' +
+                linhas + '<hr>' + ((c.descontoAplicado || c.creditoAplicado) ?
+                    '<div class="r"><span>Subtotal</span><span>' + brl(c.bruto) + '</span></div>' +
+                    (c.descontoAplicado ? '<div class="r"><span>Desconto</span><span>-' + brl(c.descontoAplicado) + '</span></div>' : '') +
+                    (c.creditoAplicado ? '<div class="r"><span>Crédito usado</span><span>-' + brl(c.creditoAplicado) + '</span></div>' : '')
+                    : '') +
+                '<div class="r t"><span>TOTAL</span><span>' + brl(c.total) + '</span></div><hr>' +
                 '<div class="c">Obrigado e volte sempre!</div><div style="height:8mm"></div></body></html>';
         }
         // Destino da impressão (por aparelho): "local" = imprime aqui; "fila" = manda para a impressora do bar (notebook)
@@ -4048,6 +4103,7 @@
                 if (!CHAVE) pedirChave('');
                 sincronizar();
                 setInterval(function() { if (estado.sincT && Date.now() - estado.sincT < 8000) return; sincronizar(); }, 3000);   // não empilha consultas quando o servidor está lento
+                setInterval(function() { estado.creditosCache = {}; renderizar(); }, 30000);   // atualiza o saldo de crédito mostrado nos cartões de tempos em tempos
             }
         }
     </script>
