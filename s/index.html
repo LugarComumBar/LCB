@@ -203,6 +203,20 @@
             }
             var sessaoGate = gateLer();
             if (!sessaoGate || !sessaoGate.email) { location.href = '/'; return; }
+            // aparelho com acesso livre (não passou por e-mail/senha em "/"): não tem e-mail de verdade
+            // pra conferir aqui, então só confirma que ainda está liberado no mesmo endpoint do gate.
+            if (sessaoGate.email === '(dispositivo livre)') {
+                fetchGate(API_URL_GATE + '?acao=gate_dispositivo_livre&dev=' + encodeURIComponent((function () {
+                    try { return localStorage.getItem('lcb_dev') || ''; } catch (e) { return ''; }
+                })()))
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (j && j.ok) iniciarSistemaLCB();
+                        else { try { localStorage.removeItem(GATE_SESSAO); } catch (e) {} location.href = '/'; }
+                    })
+                    .catch(function () { iniciarSistemaLCB(); }); // sem internet pra checar: deixa entrar (o login do sistema ainda protege)
+                return;
+            }
             fetchGate(API_URL_GATE + '?acao=gate_ainda&email=' + encodeURIComponent(sessaoGate.email))
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
@@ -1960,7 +1974,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-I';
+        var VERSAO_SITE = '02/12-J';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
