@@ -1974,7 +1974,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-K';
+        var VERSAO_SITE = '02/12-L';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3086,6 +3086,26 @@
                 .catch(function() { alert('Falha de conexão ao voltar para comanda normal. Tente de novo.'); });
         }
         // ajuste (opcional): {desconto, creditoUsar} aplicado nesse fechamento — mostra subtotal + desconto/crédito no recibo impresso
+        // comandinha só com os itens de 1 pessoa na divisão "por produto" — pra ver/imprimir antes de fechar a parte dela
+        function reciboPessoaDivisao_(m, nome, d) {
+            var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), subtitulo: 'Parte de: ' + nome, tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: '' };
+            m.itens.forEach(function(it) {
+                (d.atrib[it.linha] || []).forEach(function(e) {
+                    var qt = Number(e.qtd) || 0;
+                    if (e.nome !== nome || qt <= 0) return;
+                    c.itens.push({ produto: it.produto, qnt: qt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' });
+                    c.total += qt * it.preco;
+                });
+            });
+            return c;
+        }
+        function verComandaPessoaDivisao(nome) {
+            var d = estado.divisao, m = d && acharMesa(d.id);
+            if (!d || !m) return;
+            var rc = reciboPessoaDivisao_(m, nome, d);
+            if (!rc.itens.length) { alert('Ainda não há item de "' + nome + '" nessa comanda.'); return; }
+            imprimirHtml(htmlRecibo(rc, 'CONFERENCIA'), 'Comanda de ' + nome, textoRecibo(rc, 'CONFERENCIA'));
+        }
         function reciboDaMesa(m, forma, tipo, ajuste) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
@@ -3254,7 +3274,7 @@
         function abrirDivisao(id, modoInicial) {
             var m = acharMesa(id);
             if (!m || !m.itens.length) return;
-            estado.divisao = { id: id, modo: modoInicial || null, atrib: {}, npessoas: '', fechandoNome: '', formaDiv: '', livreDiv: '' };
+            estado.divisao = { id: id, modo: modoInicial || null, atrib: {}, npessoas: '', fechandoNome: '', formaDiv: '', livreDiv: '', pessoasNomes: [] };
             fecharJanelaDivisao();
             var el = document.createElement('div');
             el.id = 'janela-divisao';
@@ -3266,12 +3286,31 @@
             var el = document.getElementById('janela-divisao');
             if (el && el.parentNode) el.parentNode.removeChild(el);
         }
-        function escolherModoDivisao(modo) { if (estado.divisao) { estado.divisao.modo = modo; if (modo === 'pessoas') estado.divisao.npessoas = ''; desenharDivisao(); } }
+        function escolherModoDivisao(modo) { if (estado.divisao) { estado.divisao.modo = modo; if (modo === 'pessoas') { estado.divisao.npessoas = ''; estado.divisao.pessoasNomes = []; } desenharDivisao(); } }
+        // mantém d.pessoasNomes do mesmo tamanho de n, sem perder o que já foi digitado nas pessoas existentes
+        function ajustarPessoasNomes_(d, n) {
+            if (!d.pessoasNomes) d.pessoasNomes = [];
+            while (d.pessoasNomes.length < n) d.pessoasNomes.push({ nome: '', pago: false });
+            d.pessoasNomes.length = n;
+        }
         function divisaoNpessoas(v) {
             if (!estado.divisao) return;
             v = String(v || '').replace(/[^0-9]/g, '');
-            if (!v) { estado.divisao.npessoas = ''; desenharDivisao(); return; }
+            if (!v) { estado.divisao.npessoas = ''; ajustarPessoasNomes_(estado.divisao, 0); desenharDivisao(); return; }
             estado.divisao.npessoas = Math.max(1, Math.min(30, Number(v)));
+            ajustarPessoasNomes_(estado.divisao, estado.divisao.npessoas);
+            desenharDivisao();
+        }
+        function divisaoNomePessoa(idx, nome) {
+            var d = estado.divisao;
+            if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
+            d.pessoasNomes[idx].nome = String(nome || '').trim().substring(0, 30);
+            desenharDivisao();
+        }
+        function divisaoTogglePago(idx) {
+            var d = estado.divisao;
+            if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
+            d.pessoasNomes[idx].pago = !d.pessoasNomes[idx].pago;
             desenharDivisao();
         }
         // d.atrib[linha] = array de { nome, qtd } — cada linha de pedido pode ser repartida entre várias pessoas (cada pessoa leva uma quantidade inteira do produto)
@@ -3334,11 +3373,22 @@
                     '</div>';
             } else if (d.modo === 'pessoas') {
                 var total = totalMesaObj(m), n = Number(d.npessoas) || 0, cada = n > 0 ? Math.floor(total * 100 / n) / 100 : 0, sobra = n > 0 ? Math.round((total - cada * n) * 100) / 100 : 0;
-                var valorLinha = n > 0 ? ((sobra > 0) ? ('<b>' + brl(cada) + '</b> (a última pessoa paga <b>' + brl(cada + sobra) + '</b>)') : ('<b>' + brl(cada) + '</b>')) : '<span style="color:#991b1b;">Digite o número de pessoas</span>';
+                if (n > 0) ajustarPessoasNomes_(d, n);
+                var qtdPagas = 0, listaPessoas = '';
+                for (var ip = 0; ip < n; ip++) {
+                    var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', pago: false };
+                    var valorP = cada + (ip === n - 1 ? sobra : 0);
+                    if (pd.pago) qtdPagas++;
+                    listaPessoas += '<div style="display:flex; align-items:center; gap:0.4rem; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem; background:' + (pd.pago ? '#dcfce7' : '#f9fafb') + ';">' +
+                        '<input type="text" data-foco="pnome-' + ip + '" value="' + esc(pd.nome) + '" placeholder="Pessoa ' + (ip + 1) + '" maxlength="30" oninput="divisaoNomePessoa(' + ip + ', this.value)" style="flex:1; margin:0;">' +
+                        '<b style="white-space:nowrap;">' + brl(valorP) + '</b>' +
+                        '<label style="display:flex; align-items:center; gap:0.25rem; font-size:0.8rem; white-space:nowrap; margin:0;"><input type="checkbox" ' + (pd.pago ? 'checked' : '') + ' onchange="divisaoTogglePago(' + ip + ')" style="width:auto; margin:0;"> Pago</label>' +
+                    '</div>';
+                }
                 corpo = '<label style="font-size:0.85rem;">Número de pessoas</label>' +
                     '<input type="number" inputmode="numeric" data-foco="npessoas" min="1" max="30" value="' + esc(d.npessoas) + '" placeholder="Ex.: 2" oninput="divisaoNpessoas(this.value)" style="width:100%; margin:0.25rem 0 0.75rem;">' +
-                    '<div style="border-top:1px dashed #000; padding-top:0.5rem; display:flex; justify-content:space-between; font-size:0.95rem;"><span>Valor por pessoa</span><span>' + valorLinha + '</span></div>' +
-                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Isso é só para referência (a divisão em si não muda nada no sistema). A comanda continua inteira; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles.</p>' +
+                    (n > 0 ? (listaPessoas + '<p style="font-size:0.8rem; margin-top:0.5rem;">' + qtdPagas + ' de ' + n + ' já pagaram.</p>') : '<p style="color:#991b1b; font-size:0.85rem;">Digite o número de pessoas</p>') +
+                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Isso é só para referência (o nome e o "pago" marcados aqui não mudam nada no sistema). A comanda continua inteira; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles.</p>' +
                     '<button type="button" onclick="escolherModoDivisao(null)" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.75rem;">← Voltar</button>';
             } else { // 'produto'
                 if (!m.itens.length) {
@@ -3402,6 +3452,7 @@
                         }
                         return '<div style="background:#f9fafb; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem;">' +
                             '<div style="display:flex; justify-content:space-between; font-weight:bold;"><span>' + esc(nome) + '</span><span>' + brl(g.total) + '</span></div>' +
+                            '<button type="button" onclick="verComandaPessoaDivisao(\'' + nomeJs + '\')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">🧾 Ver/imprimir comanda de ' + esc(nome) + '</button>' +
                             (souEu ? pagamento : '<button type="button" onclick="divisaoAbrirPagamento(\'' + nomeJs + '\')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">💳 Fechar parte de ' + esc(nome) + '</button>') +
                         '</div>';
                     }).join('');
@@ -3536,6 +3587,7 @@
             out.push(centro('LUGAR COMUM BAR'));
             if (c.teste) out.push(centro('*** TESTE ***'));
             out.push(centro(rotuloChave(c.mesa)));
+            if (c.subtitulo) out.push(centro(c.subtitulo));
             out.push(linha);
             var dataDia = (String(c.tchau || agoraBR()).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0];
             out.push('Data: ' + dataDia);
@@ -3596,7 +3648,7 @@
                 'body{margin:0;padding:2mm;width:' + larg + ';font-family:"Courier New",monospace;font-size:12px;color:#000}' +
                 '.c{text-align:center}.r{display:flex;justify-content:space-between;gap:4px}.s{font-size:10px;padding-left:8px}' +
                 'hr{border:0;border-top:1px dashed #000;margin:4px 0}.t{font-size:15px;font-weight:bold}</style></head><body>' +
-                '<div class="c t">LUGAR COMUM BAR</div>' + (c.teste ? '<div class="c t">*** TESTE ***</div>' : '') + '<div class="c"><b>' + esc(rotuloChave(c.mesa)) + '</b></div><hr>' +
+                '<div class="c t">LUGAR COMUM BAR</div>' + (c.teste ? '<div class="c t">*** TESTE ***</div>' : '') + '<div class="c"><b>' + esc(rotuloChave(c.mesa)) + '</b></div>' + (c.subtitulo ? '<div class="c">' + esc(c.subtitulo) + '</div>' : '') + '<hr>' +
                 '<div>Data: ' + esc(dataDia) + '</div>' +
                 '<div>Abertura: ' + esc(soHora(c.abertura)) + '</div>' + fech + '<hr>' +
                 linhas + '<hr>' + ((c.descontoAplicado || c.creditoAplicado) ?
