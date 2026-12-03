@@ -1974,7 +1974,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-M';
+        var VERSAO_SITE = '02/12-N';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3109,6 +3109,7 @@
         function reciboDaMesa(m, forma, tipo, ajuste) {
             var c = { mesa: String(m.pessoa ? m.id : (m.idExibicao || m.id)), tchau: agoraBR(), abertura: m.abertaEm || '', itens: [], total: 0, forma: forma || '' };
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
+            if (ajuste && ajuste.parciais && ajuste.parciais.length) c.parciais = ajuste.parciais;
             var desc = Math.max(0, Number(ajuste && ajuste.desconto) || 0), cred = Math.max(0, Number(ajuste && ajuste.creditoUsar) || 0);
             if (desc || cred) {
                 c.bruto = c.total;
@@ -3130,6 +3131,8 @@
                 if (f.usarCredito) ajusteImp.creditoUsar = Math.max(0, Number(f.creditoUsar) || 0);
                 ajusteImp.saldoCredito = f.saldoCredito;
             }
+            var idImp = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            ajusteImp.parciais = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idImp]) || [];
             var rcFech = reciboDaMesa(m, f.forma, '', ajusteImp), tpFech = f.forma ? 'FINAL' : 'CONFERENCIA';
             imprimirHtml(htmlRecibo(rcFech, tpFech), '', textoRecibo(rcFech, tpFech));
         }
@@ -3213,11 +3216,14 @@
             if (mesaObj.pessoa) {
                 estado.pessoasNovas = estado.pessoasNovas.filter(function(n) { return n !== mesaObj.id; });
             }
-            // recibo final (impressão automática ao fechar, se marcada)
+            // recibo final (impressão automática ao fechar, se marcada) — inclui quem já pagou a própria parte antes
+            var parciaisAlvo = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idAlvo]) || [];
             if (lerConfig('autoimp', '0') === '1' && mesaObj.itens.length > 0) {
-                var rcb = reciboDaMesa(mesaObj, forma, '', { desconto: desconto, creditoUsar: creditoUsar, saldoCredito: f.saldoCredito }); if (teste) rcb.teste = true;
+                var rcb = reciboDaMesa(mesaObj, forma, '', { desconto: desconto, creditoUsar: creditoUsar, saldoCredito: f.saldoCredito, parciais: parciaisAlvo }); if (teste) rcb.teste = true;
                 imprimirHtml(htmlRecibo(rcb, 'FINAL'), '', textoRecibo(rcb, 'FINAL'));
             }
+            // a comanda está fechando de vez: o cache local desse número de mesa não serve mais (vai ser reaproveitado)
+            if (estado.pagamentosParciaisPorMesa) delete estado.pagamentosParciaisPorMesa[idAlvo];
 
             // some da tela imediatamente
             var sigs = {}, qtdSigs = 0;
@@ -3270,23 +3276,70 @@
             });
         }
 
-        // ---------- dividir conta: "por produto" (cada item vai para o nome de uma pessoa) ou "por pessoas" (divide o total em partes iguais, só para referência) ----------
+        // ---------- dividir conta: "por produto" (cada item vai para o nome de uma pessoa) ou "por pessoas" (divide o total em partes iguais) ----------
+        // O que é digitado aqui (nomes, forma de pagamento de cada pessoa, quem ficou com qual item) fica salvo no
+        // servidor, ligado a essa comanda: sobrevive a atualizar a página, fechar/reabrir o "Dividir" e trocar de
+        // aparelho. Quando a comanda fecha de verdade, esse registro vira permanente (consulta em "Finalizadas").
         function abrirDivisao(id, modoInicial) {
             var m = acharMesa(id);
             if (!m || !m.itens.length) return;
-            estado.divisao = { id: id, modo: modoInicial || null, atrib: {}, npessoas: '', fechandoNome: '', formaDiv: '', livreDiv: '', pessoasNomes: [] };
+            estado.divisao = { id: id, modo: modoInicial || null, atrib: {}, npessoas: '', fechandoNome: '', formaDiv: '', livreDiv: '', pessoasNomes: [], fechandoIdxPessoa: null, carregando: true };
             fecharJanelaDivisao();
             var el = document.createElement('div');
             el.id = 'janela-divisao';
             el.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; z-index:60; padding:1rem;';
             document.body.appendChild(el);
             desenharDivisao();
+            var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            fetch(API_URL + '?acao=divisao_ler&mesa=' + encodeURIComponent(idChamada))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    var d = estado.divisao;
+                    if (!d || d.id !== id) return; // já trocou de mesa/fechou enquanto buscava
+                    d.carregando = false;
+                    if (r && r.dados) {
+                        try {
+                            var salvo = JSON.parse(r.dados);
+                            if (!modoInicial) d.modo = salvo.modo || null;
+                            d.npessoas = salvo.npessoas || '';
+                            d.pessoasNomes = Array.isArray(salvo.pessoasNomes) ? salvo.pessoasNomes : [];
+                            d.atrib = salvo.atrib || {};
+                        } catch (eJd) {}
+                    }
+                    desenharDivisao();
+                })
+                .catch(function() { var d = estado.divisao; if (d && d.id === id) { d.carregando = false; desenharDivisao(); } });
+            // pagamentos parciais ("Fechar parte de X") já feitos nessa comanda — pode ter vindo de outro aparelho
+            fetch(API_URL + '?acao=pagamentos_parciais_ler&mesa=' + encodeURIComponent(idChamada))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (!estado.divisao || estado.divisao.id !== id) return;
+                    if (r && Array.isArray(r.lista)) {
+                        if (!estado.pagamentosParciaisPorMesa) estado.pagamentosParciaisPorMesa = {};
+                        estado.pagamentosParciaisPorMesa[idChamada] = r.lista;
+                        desenharDivisao();
+                    }
+                })
+                .catch(function() {});
         }
         function fecharJanelaDivisao() {
             var el = document.getElementById('janela-divisao');
             if (el && el.parentNode) el.parentNode.removeChild(el);
         }
-        function escolherModoDivisao(modo) { if (estado.divisao) { estado.divisao.modo = modo; if (modo === 'pessoas') { estado.divisao.npessoas = ''; estado.divisao.pessoasNomes = []; } desenharDivisao(); } }
+        // salva (com um pequeno atraso, pra não mandar 1 requisição por letra digitada) o estado atual da divisão
+        function divisaoAgendarSalvar_() {
+            clearTimeout(estado.divisaoSalvarTimer);
+            estado.divisaoSalvarTimer = setTimeout(divisaoSalvarAgora_, 700);
+        }
+        function divisaoSalvarAgora_() {
+            var d = estado.divisao, m = d && acharMesa(d.id);
+            if (!d || !m) return;
+            var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            var dados = JSON.stringify({ modo: d.modo, npessoas: d.npessoas, pessoasNomes: d.pessoasNomes, atrib: d.atrib });
+            fetch(API_URL + '?acao=divisao_salvar&mesa=' + encodeURIComponent(idChamada) + '&dados=' + encodeURIComponent(dados))
+                .catch(function() {}); // falhou: fica só na tela até a próxima tentativa (próxima mudança já reagenda)
+        }
+        function escolherModoDivisao(modo) { if (estado.divisao) { estado.divisao.modo = modo; desenharDivisao(); divisaoAgendarSalvar_(); } }
         // mantém d.pessoasNomes do mesmo tamanho de n, sem perder o que já foi digitado nas pessoas existentes
         function ajustarPessoasNomes_(d, n) {
             if (!d.pessoasNomes) d.pessoasNomes = [];
@@ -3296,23 +3349,39 @@
         function divisaoNpessoas(v) {
             if (!estado.divisao) return;
             v = String(v || '').replace(/[^0-9]/g, '');
-            if (!v) { estado.divisao.npessoas = ''; ajustarPessoasNomes_(estado.divisao, 0); desenharDivisao(); return; }
+            if (!v) { estado.divisao.npessoas = ''; ajustarPessoasNomes_(estado.divisao, 0); desenharDivisao(); divisaoAgendarSalvar_(); return; }
             estado.divisao.npessoas = Math.max(1, Math.min(30, Number(v)));
             ajustarPessoasNomes_(estado.divisao, estado.divisao.npessoas);
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         function divisaoNomePessoa(idx, nome) {
             var d = estado.divisao;
             if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
             d.pessoasNomes[idx].nome = String(nome || '').trim().substring(0, 30);
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
-        // escolher a forma já marca a pessoa como paga; voltar pra "—" desmarca (tudo só de referência, visual)
-        function divisaoFormaPessoa(idx, forma) {
+        // "Fechar parte" de 1 pessoa no modo "por pessoas" — mesmo fluxo de forma de pagamento do modo "por produto",
+        // mas só de referência/visual (não existe item pra fechar de verdade: a divisão aqui é por cabeça, não por item).
+        function divisaoAbrirPagamentoPessoa(idx) { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = idx; estado.divisao.formaDiv = ''; estado.divisao.livreDiv = ''; desenharDivisao(); } }
+        function divisaoCancelarPagamentoPessoa() { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = null; desenharDivisao(); } }
+        function confirmarPagamentoPessoa(idx) {
             var d = estado.divisao;
             if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
-            d.pessoasNomes[idx].forma = String(forma || '');
+            var livre = (estado.usuario && estado.usuario.admin) ? String(d.livreDiv || '').replace(/\s+/g, ' ').trim().substring(0, 60) : '';
+            if (!d.formaDiv && !livre) { alert('Escolha a forma de pagamento.'); return; }
+            d.pessoasNomes[idx].forma = livre || d.formaDiv;
+            d.fechandoIdxPessoa = null; d.formaDiv = ''; d.livreDiv = '';
             desenharDivisao();
+            divisaoAgendarSalvar_();
+        }
+        function divisaoDesfazerPagamentoPessoa(idx) {
+            var d = estado.divisao;
+            if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
+            d.pessoasNomes[idx].forma = '';
+            desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         // d.atrib[linha] = array de { nome, qtd } — cada linha de pedido pode ser repartida entre várias pessoas (cada pessoa leva uma quantidade inteira do produto)
         function divisaoAddLinha(linha) {
@@ -3326,6 +3395,7 @@
             if (restante <= 0) return;
             d.atrib[linha].push({ nome: '', qtd: restante });
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         function divisaoRemoverLinha(linha, idx) {
             var d = estado.divisao;
@@ -3333,12 +3403,14 @@
             d.atrib[linha].splice(idx, 1);
             if (!d.atrib[linha].length) delete d.atrib[linha];
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         function divisaoNomeLinha(linha, idx, nome) {
             var d = estado.divisao;
             if (!d || !d.atrib[linha] || !d.atrib[linha][idx]) return;
             d.atrib[linha][idx].nome = String(nome || '').trim().substring(0, 30);
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         function divisaoQtdLinha(linha, idx, v) {
             var d = estado.divisao, m = d && acharMesa(d.id);
@@ -3349,6 +3421,7 @@
             var max = Math.max(1, it.qnt - outros);
             d.atrib[linha][idx].qtd = Math.max(1, Math.min(max, Math.round(Number(v)) || 1));
             desenharDivisao();
+            divisaoAgendarSalvar_();
         }
         function divisaoFormaEscolher(fp) { if (estado.divisao) { estado.divisao.formaDiv = fp; estado.divisao.livreDiv = ''; desenharDivisao(); } }
         function divisaoLivreMudar(v) { if (estado.divisao) estado.divisao.livreDiv = v; }
@@ -3379,13 +3452,26 @@
                 for (var ip = 0; ip < n; ip++) {
                     var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', forma: '' };
                     var valorP = cada + (ip === n - 1 ? sobra : 0);
+                    var souEuP = d.fechandoIdxPessoa === ip;
                     if (pd.forma) qtdPagas++;
-                    var opcoesForma = '<option value=""' + (pd.forma ? '' : ' selected') + '>Forma —</option>' +
-                        FORMAS_PAGAMENTO.map(function(fp) { return '<option value="' + esc(fp) + '"' + (pd.forma === fp ? ' selected' : '') + '>' + esc(fp) + '</option>'; }).join('');
-                    listaPessoas += '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem; background:' + (pd.forma ? '#dcfce7' : '#f9fafb') + ';">' +
+                    var pagamentoP = '';
+                    if (souEuP) {
+                        pagamentoP = '<div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-top:0.5rem;">' +
+                            FORMAS_PAGAMENTO.map(function(fp) {
+                                var sel = d.formaDiv === fp;
+                                return '<button type="button" data-fp="' + esc(fp) + '" onclick="divisaoFormaEscolher(this.getAttribute(\'data-fp\'))" style="border:2px solid #000; padding:0.5rem; font-weight:bold; background:' + (sel ? '#4ade80' : '#fff') + ';">' + (sel ? '✔ ' : '') + esc(fp) + '</button>';
+                            }).join('') + '</div>' +
+                            (estado.usuario && estado.usuario.admin ? '<input type="text" data-foco="livre" placeholder="Outra forma ou decisão (só admin)" maxlength="60" value="' + esc(d.livreDiv || '') + '" oninput="divisaoLivreMudar(this.value)" style="width:100%; margin-top:0.4rem;">' : '') +
+                            '<div style="display:flex; gap:0.4rem; margin-top:0.5rem;"><button type="button" onclick="divisaoCancelarPagamentoPessoa()" style="background:#fff; border:2px solid #000; flex:1;">Cancelar</button>' +
+                            '<button type="button" onclick="confirmarPagamentoPessoa(' + ip + ')" style="background:#f87171; border:2px solid #000; flex:1;">Confirmar pagamento</button></div>';
+                    }
+                    listaPessoas += '<div style="border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem; background:' + (pd.forma ? '#dcfce7' : '#f9fafb') + ';">' +
+                        '<div style="display:flex; align-items:center; gap:0.4rem;">' +
                         '<input type="text" data-foco="pnome-' + ip + '" value="' + esc(pd.nome) + '" placeholder="Pessoa ' + (ip + 1) + '" maxlength="30" oninput="divisaoNomePessoa(' + ip + ', this.value)" style="flex:1; min-width:6rem; margin:0;">' +
                         '<b style="white-space:nowrap;">' + brl(valorP) + '</b>' +
-                        '<select onchange="divisaoFormaPessoa(' + ip + ', this.value)" style="margin:0; font-size:0.8rem;">' + opcoesForma + '</select>' +
+                        '</div>' +
+                        (pd.forma ? ('<div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; margin-top:0.4rem;"><span style="font-size:0.85rem;">✔ Pago via <b>' + esc(pd.forma) + '</b></span><button type="button" onclick="divisaoDesfazerPagamentoPessoa(' + ip + ')" style="background:#fff; border:2px solid #000; font-size:0.75rem; padding:0.3rem 0.5rem; margin:0;">Desfazer</button></div>') :
+                            (souEuP ? pagamentoP : '<button type="button" onclick="divisaoAbrirPagamentoPessoa(' + ip + ')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">💳 Fechar parte de ' + (esc(pd.nome) || ('Pessoa ' + (ip + 1))) + '</button>')) +
                     '</div>';
                 }
                 corpo = '<label style="font-size:0.85rem;">Número de pessoas</label>' +
@@ -3459,10 +3545,14 @@
                             (souEu ? pagamento : '<button type="button" onclick="divisaoAbrirPagamento(\'' + nomeJs + '\')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">💳 Fechar parte de ' + esc(nome) + '</button>') +
                         '</div>';
                     }).join('');
+                    var idDivMesa = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+                    var jaPagos = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idDivMesa]) || [];
+                    var listaJaPagos = jaPagos.length ? ('<p style="font-size:0.8rem; font-weight:bold; margin-top:0.75rem;">✔ Já pago nesta comanda:</p>' +
+                        jaPagos.map(function(p) { return '<div style="font-size:0.8rem; border-bottom:1px dashed #ccc; padding:0.2rem 0;">' + esc(p.nome) + ' — pagou ' + brl(p.valor) + (p.forma ? ' (' + esc(p.forma) + ')' : '') + ' às ' + esc(soHora(p.hora)) + '</div>'; }).join('')) : '';
                     corpo = '<p style="font-size:0.8rem; margin-bottom:0.25rem;">Digite o nome de quem consumiu cada item (dá para dividir a quantidade entre mais de uma pessoa):</p>' +
                         listaItens +
                         (semNome ? '<p style="font-size:0.75rem; color:#b91c1c; margin-top:0.4rem;">' + semNome + ' unidade(s) ainda sem nome.</p>' : '') +
-                        listaGrupos;
+                        listaGrupos + listaJaPagos;
                 }
                 corpo += '<button type="button" onclick="escolherModoDivisao(null)" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.75rem;">← Voltar</button>';
             }
@@ -3492,7 +3582,11 @@
             });
             var pedidos = alvo.map(function(a) { return { p: estado.pedidosGlobais[a.it.idItem], a: a }; }).filter(function(x) { return x.p && x.p.linha; });
             if (!pedidos.length) { alert('Aguarde alguns segundos (pedido ainda sendo gravado) e tente de novo.'); return; }
+            var valorPago = alvo.reduce(function(s, a) { return s + a.it.preco * a.qtd; }, 0);
             var idAlvo = m.pessoa ? m.id : (m.idExibicao || m.id);
+            if (!estado.pagamentosParciaisPorMesa) estado.pagamentosParciaisPorMesa = {};
+            if (!estado.pagamentosParciaisPorMesa[idAlvo]) estado.pagamentosParciaisPorMesa[idAlvo] = [];
+            estado.pagamentosParciaisPorMesa[idAlvo].push({ nome: nome, valor: valorPago, forma: livre || d.formaDiv, hora: agoraBR() });
             if (!estado.cancelPend) estado.cancelPend = [];
             var regs = pedidos.map(function(x) { return { sig: sigItem(x.p), q: x.a.qtd, qo: Number(x.p.qnt), t: Date.now() }; });
             estado.cancelPend = estado.cancelPend.concat(regs);
@@ -3609,6 +3703,11 @@
                 out.push('  ' + brl(it.qnt * it.preco) + (it.obs ? ' * ' + it.obs : ''));
             });
             out.push(linha);
+            if (c.parciais && c.parciais.length) {
+                out.push('Pagamentos parciais:');
+                c.parciais.forEach(function(p) { out.push(p.nome + ' - ' + brl(p.valor) + (p.forma ? ' (' + p.forma + ')' : '') + ' as ' + soHora(p.hora)); });
+                out.push(linha);
+            }
             if (c.descontoAplicado || c.creditoAplicado) {
                 var subVal = brl(c.bruto);
                 out.push(pad('Subtotal', Math.max(1, cols - subVal.length)) + subVal);
@@ -3654,7 +3753,12 @@
                 '<div class="c t">LUGAR COMUM BAR</div>' + (c.teste ? '<div class="c t">*** TESTE ***</div>' : '') + '<div class="c"><b>' + esc(rotuloChave(c.mesa)) + '</b></div>' + (c.subtitulo ? '<div class="c">' + esc(c.subtitulo) + '</div>' : '') + '<hr>' +
                 '<div>Data: ' + esc(dataDia) + '</div>' +
                 '<div>Abertura: ' + esc(soHora(c.abertura)) + '</div>' + fech + '<hr>' +
-                linhas + '<hr>' + ((c.descontoAplicado || c.creditoAplicado) ?
+                linhas + '<hr>' + ((c.parciais && c.parciais.length) ?
+                    '<div><b>Pagamentos parciais:</b></div>' + c.parciais.map(function(p) {
+                        return '<div class="r"><span>' + esc(p.nome) + (p.forma ? ' (' + esc(p.forma) + ')' : '') + '</span><span>' + brl(p.valor) + ' · ' + esc(soHora(p.hora)) + '</span></div>';
+                    }).join('') + '<hr>'
+                    : '') +
+                ((c.descontoAplicado || c.creditoAplicado) ?
                     '<div class="r"><span>Subtotal</span><span>' + brl(c.bruto) + '</span></div>' +
                     (c.descontoAplicado ? '<div class="r"><span>Desconto</span><span>-' + brl(c.descontoAplicado) + '</span></div>' : '') +
                     (c.creditoAplicado ? '<div class="r"><span>Crédito usado</span><span>-' + brl(c.creditoAplicado) + '</span></div>' : '')
