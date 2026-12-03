@@ -2202,7 +2202,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-L';
+        var VERSAO_SITE = '03/12-M';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3231,7 +3231,7 @@
                 '</div>';
             }
             el.innerHTML = '<div style="background:#fff; border:3px solid #000; border-radius:0.75rem; padding:1rem; width:100%; max-width:26rem; color:#000; max-height:90vh; overflow:auto;">' +
-                '<h3 style="margin-bottom:0.5rem;">Fechar ' + esc(nomeMesa(m)) + '</h3>' + (m.vip ? '<div style="font-size:0.75rem; margin-bottom:0.5rem;">⭐ Conta VIP (mensal): vai para a aba VIP e não entra no caixa do dia.</div>' : '') +
+                '<h3 style="margin-bottom:0.5rem;">Fechar ' + esc(nomeMesa(m)) + '</h3>' + (m.vip ? '<div style="font-size:0.75rem; margin-bottom:0.5rem;">⭐ Conta VIP (mensal): esse fechamento é cobrado agora e entra no caixa de hoje.</div>' : '') +
                 '<div style="display:flex; flex-direction:column; gap:0.2rem; margin-bottom:0.5rem;">' + linhas + '</div>' +
                 (jaPagosFech.length ? '<div style="font-size:0.8rem; background:#dcfce7; border:1px solid #16a34a; border-radius:0.4rem; padding:0.4rem; margin-bottom:0.4rem;">' +
                     '<b>Pago</b><br>' + jaPagosFech.map(linhaPago_).join('<br>') + '</div>' : '') +
@@ -4513,10 +4513,9 @@
                 } else if (estado.abaAtiva === 'produtos') {
                     main.innerHTML = produtosPaginaHtml();
                 } else if (estado.abaAtiva === 'finalizadas') {
-                    var finHtml = '', totalFin = 0, porForma = {}, totalVipFin = 0, descontosFin = [], totalDescontosFin = 0;
+                    var finHtml = '', totalFin = 0, porForma = {}, descontosFin = [], totalDescontosFin = 0;
                     estado.finalizadas.forEach(function(f) {
-                        if (ehVip(f.mesa)) { totalVipFin += f.total; }
-                        else if (f.forma === 'Teste') { /* teste: não entra nos totais */ } else { totalFin += f.total; var nf = f.forma || 'Sem forma'; porForma[nf] = (porForma[nf] || 0) + f.total; }
+                        if (f.forma === 'Teste') { /* teste: não entra nos totais */ } else { totalFin += f.total; var nf = f.forma || 'Sem forma'; porForma[nf] = (porForma[nf] || 0) + f.total; }
                         if (f.descontoAplicado > 0 && f.forma !== 'Teste') { descontosFin.push(f); totalDescontosFin += f.descontoAplicado; }
                         var linhasF = f.itens.map(function(it) {
                             var obsLimpo = obsSemMarcaTeste(it.obs);
@@ -4542,7 +4541,7 @@
                     main.innerHTML = '<div>' +
                         '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
                             '<div><h2 style="color:#000;">✅ Comandas finalizadas: ' + estado.finalizadas.length + ' | ' + brl(totalFin) + '</h2>' +
-                            '<div style="color:#000; font-size:0.85rem;">' + Object.keys(porForma).map(function(k) { return esc(k) + ': <b>' + brl(porForma[k]) + '</b>'; }).join(' &nbsp;|&nbsp; ') + (totalVipFin > 0 ? '<br>⭐ VIP (mensal, fora do caixa): <b>' + brl(totalVipFin) + '</b>' : '') +
+                            '<div style="color:#000; font-size:0.85rem;">' + Object.keys(porForma).map(function(k) { return esc(k) + ': <b>' + brl(porForma[k]) + '</b>'; }).join(' &nbsp;|&nbsp; ') +
                                 (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
                             '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
