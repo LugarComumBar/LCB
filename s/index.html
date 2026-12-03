@@ -1974,7 +1974,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-L';
+        var VERSAO_SITE = '02/12-M';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3290,7 +3290,7 @@
         // mantém d.pessoasNomes do mesmo tamanho de n, sem perder o que já foi digitado nas pessoas existentes
         function ajustarPessoasNomes_(d, n) {
             if (!d.pessoasNomes) d.pessoasNomes = [];
-            while (d.pessoasNomes.length < n) d.pessoasNomes.push({ nome: '', pago: false });
+            while (d.pessoasNomes.length < n) d.pessoasNomes.push({ nome: '', forma: '' });
             d.pessoasNomes.length = n;
         }
         function divisaoNpessoas(v) {
@@ -3307,10 +3307,11 @@
             d.pessoasNomes[idx].nome = String(nome || '').trim().substring(0, 30);
             desenharDivisao();
         }
-        function divisaoTogglePago(idx) {
+        // escolher a forma já marca a pessoa como paga; voltar pra "—" desmarca (tudo só de referência, visual)
+        function divisaoFormaPessoa(idx, forma) {
             var d = estado.divisao;
             if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
-            d.pessoasNomes[idx].pago = !d.pessoasNomes[idx].pago;
+            d.pessoasNomes[idx].forma = String(forma || '');
             desenharDivisao();
         }
         // d.atrib[linha] = array de { nome, qtd } — cada linha de pedido pode ser repartida entre várias pessoas (cada pessoa leva uma quantidade inteira do produto)
@@ -3376,19 +3377,21 @@
                 if (n > 0) ajustarPessoasNomes_(d, n);
                 var qtdPagas = 0, listaPessoas = '';
                 for (var ip = 0; ip < n; ip++) {
-                    var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', pago: false };
+                    var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', forma: '' };
                     var valorP = cada + (ip === n - 1 ? sobra : 0);
-                    if (pd.pago) qtdPagas++;
-                    listaPessoas += '<div style="display:flex; align-items:center; gap:0.4rem; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem; background:' + (pd.pago ? '#dcfce7' : '#f9fafb') + ';">' +
-                        '<input type="text" data-foco="pnome-' + ip + '" value="' + esc(pd.nome) + '" placeholder="Pessoa ' + (ip + 1) + '" maxlength="30" oninput="divisaoNomePessoa(' + ip + ', this.value)" style="flex:1; margin:0;">' +
+                    if (pd.forma) qtdPagas++;
+                    var opcoesForma = '<option value=""' + (pd.forma ? '' : ' selected') + '>Forma —</option>' +
+                        FORMAS_PAGAMENTO.map(function(fp) { return '<option value="' + esc(fp) + '"' + (pd.forma === fp ? ' selected' : '') + '>' + esc(fp) + '</option>'; }).join('');
+                    listaPessoas += '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem; background:' + (pd.forma ? '#dcfce7' : '#f9fafb') + ';">' +
+                        '<input type="text" data-foco="pnome-' + ip + '" value="' + esc(pd.nome) + '" placeholder="Pessoa ' + (ip + 1) + '" maxlength="30" oninput="divisaoNomePessoa(' + ip + ', this.value)" style="flex:1; min-width:6rem; margin:0;">' +
                         '<b style="white-space:nowrap;">' + brl(valorP) + '</b>' +
-                        '<label style="display:flex; align-items:center; gap:0.25rem; font-size:0.8rem; white-space:nowrap; margin:0;"><input type="checkbox" ' + (pd.pago ? 'checked' : '') + ' onchange="divisaoTogglePago(' + ip + ')" style="width:auto; margin:0;"> Pago</label>' +
+                        '<select onchange="divisaoFormaPessoa(' + ip + ', this.value)" style="margin:0; font-size:0.8rem;">' + opcoesForma + '</select>' +
                     '</div>';
                 }
                 corpo = '<label style="font-size:0.85rem;">Número de pessoas</label>' +
                     '<input type="number" inputmode="numeric" data-foco="npessoas" min="1" max="30" value="' + esc(d.npessoas) + '" placeholder="Ex.: 2" oninput="divisaoNpessoas(this.value)" style="width:100%; margin:0.25rem 0 0.75rem;">' +
                     (n > 0 ? (listaPessoas + '<p style="font-size:0.8rem; margin-top:0.5rem;">' + qtdPagas + ' de ' + n + ' já pagaram.</p>') : '<p style="color:#991b1b; font-size:0.85rem;">Digite o número de pessoas</p>') +
-                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Isso é só para referência (o nome e o "pago" marcados aqui não mudam nada no sistema). A comanda continua inteira; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles.</p>' +
+                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Isso é só para referência (o nome e a forma de pagamento marcados aqui não mudam nada no sistema). A comanda continua inteira; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles.</p>' +
                     '<button type="button" onclick="escolherModoDivisao(null)" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.75rem;">← Voltar</button>';
             } else { // 'produto'
                 if (!m.itens.length) {
