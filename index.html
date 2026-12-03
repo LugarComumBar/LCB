@@ -18,6 +18,17 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
         html, body { max-width: 100%; overflow-x: hidden; background: #fff; }
+        /* bonequinho de espera: anima enquanto o sistema confere a senha, pra distrair quem está esperando */
+        .lcb-loader { display: flex; align-items: center; justify-content: center; height: 3rem; margin: 0.4rem 0; }
+        .lcb-loader-boneco { position: relative; width: 1.6rem; height: 2.6rem; animation: lcb-pular 0.5s ease-in-out infinite; }
+        .lcb-loader-cabeca { position: absolute; top: 0; left: 0.35rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: #f1c73d; }
+        .lcb-loader-corpo { position: absolute; top: 0.85rem; left: 0.25rem; width: 1.1rem; height: 1rem; border-radius: 0.25rem; background: #009c3b; }
+        .lcb-loader-perna { position: absolute; top: 1.75rem; width: 0.35rem; height: 0.75rem; border-radius: 0.15rem; background: #1d3f9e; transform-origin: top center; }
+        .lcb-loader-perna-1 { left: 0.3rem; animation: lcb-perna1 0.5s ease-in-out infinite; }
+        .lcb-loader-perna-2 { left: 0.9rem; animation: lcb-perna2 0.5s ease-in-out infinite; }
+        @keyframes lcb-pular { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.3rem); } }
+        @keyframes lcb-perna1 { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
+        @keyframes lcb-perna2 { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
     </style>
 </head>
 <body>
@@ -62,17 +73,34 @@
                 return null;
             }
             function irProSistema() { location.href = '/s/'; }
-
-            var sessaoGate = gateLer();
-            if (sessaoGate && sessaoGate.email) {
-                gateChamar('acao=gate_ainda&email=' + encodeURIComponent(sessaoGate.email)).then(function (j) {
-                    if (j && j.erroRede) { irProSistema(); return; } // sem internet pra checar agora: não tranca por causa disso (o login do sistema ainda protege)
-                    if (j && j.ok) irProSistema();
-                    else { gateGravar(''); montarTelaPontos(); }
-                });
-                return;
+            // bonequinho animado + texto, pra mostrar durante qualquer espera de resposta do servidor
+            function lcbLoaderHtml_(texto) {
+                return '<div class="lcb-loader"><div class="lcb-loader-boneco"><div class="lcb-loader-cabeca"></div><div class="lcb-loader-corpo"></div><div class="lcb-loader-perna lcb-loader-perna-1"></div><div class="lcb-loader-perna lcb-loader-perna-2"></div></div></div>' +
+                    (texto ? '<div style="text-align:center;">' + texto + '</div>' : '');
             }
-            montarTelaPontos();
+
+            // aparelho com acesso livre (aba Key, coluna K, a partir da linha 3): pula pontos e e-mail/senha
+            // e vai direto pro sistema; o login de verdade continua normal lá dentro (tela vermelha).
+            function seguirFluxoGateNormal() {
+                var sessaoGate = gateLer();
+                if (sessaoGate && sessaoGate.email) {
+                    gateChamar('acao=gate_ainda&email=' + encodeURIComponent(sessaoGate.email)).then(function (j) {
+                        if (j && j.erroRede) { irProSistema(); return; } // sem internet pra checar agora: não tranca por causa disso (o login do sistema ainda protege)
+                        if (j && j.ok) irProSistema();
+                        else { gateGravar(''); montarTelaPontos(); }
+                    });
+                    return;
+                }
+                montarTelaPontos();
+            }
+            if (DEV) {
+                gateChamar('acao=gate_dispositivo_livre').then(function (jl) {
+                    if (jl && jl.ok) { gateGravar('(dispositivo livre)'); irProSistema(); return; }
+                    seguirFluxoGateNormal();
+                });
+            } else {
+                seguirFluxoGateNormal();
+            }
 
             // texto fixo no rodapé da tela branca (fica em cima de tudo, nas duas telas do gate)
             function montarRodape(overlay) {
@@ -219,7 +247,7 @@
                     desenhar(ativos, null);
                     if (ativos.length < 2) { ativos = []; desenhar(ativos, null); return; }
                     travado = true;
-                    msg.style.color = '#666'; msg.textContent = 'Conferindo...';
+                    msg.style.color = '#666'; msg.innerHTML = lcbLoaderHtml_('Conferindo...');
                     gateChamar('acao=gate_pontos&seq=' + ativos.join(',')).then(function (j) {
                         travado = false;
                         if (j && j.ok) { montarTelaLogin(); }
@@ -252,6 +280,7 @@
                     '<input type="password" id="gate-senha" autocomplete="current-password" style="width:100%;margin:0.25rem 0 0.4rem;padding:0.4rem;box-sizing:border-box;">' +
                     '<label style="display:block;font-size:0.85rem;color:#b91c1c;margin-bottom:0.75rem;"><input type="checkbox" id="gate-ver-senha" style="width:auto;display:inline-block;margin-right:0.4rem;"> Mostrar senha</label>' +
                     '<button type="button" id="gate-entrar" style="width:100%;padding:0.6rem;background:#b91c1c;color:#fff;border:none;border-radius:0.4rem;font-weight:bold;">Entrar</button>' +
+                    '<div id="gate-login-loader" style="display:none;color:#b91c1c;"></div>' +
                     '</div>';
                 montarRodape(overlay);
                 var campoSenha = document.getElementById('gate-senha');
@@ -263,13 +292,16 @@
                     var erroEl = document.getElementById('gate-login-erro');
                     if (!email || !senha) { erroEl.textContent = 'Preencha e-mail e senha.'; return; }
                     var btn = document.getElementById('gate-entrar');
+                    var loaderEl = document.getElementById('gate-login-loader');
                     btn.disabled = true; btn.textContent = 'Entrando...';
+                    loaderEl.style.display = ''; loaderEl.innerHTML = lcbLoaderHtml_('');
                     gateChamar('acao=gate_login&email=' + encodeURIComponent(email) + '&senha=' + encodeURIComponent(senha)).then(function (j) {
                         if (j && j.ok) {
                             gateGravar(email.toLowerCase());
                             irProSistema();
                         } else {
                             btn.disabled = false; btn.textContent = 'Entrar';
+                            loaderEl.style.display = 'none'; loaderEl.innerHTML = '';
                             var msgBloq = mensagemBloqueio_(j);
                             if (msgBloq) { erroEl.textContent = msgBloq; }
                             else if (j && j.erroRede) { erroEl.textContent = 'Sem conexão — tente de novo.'; }
