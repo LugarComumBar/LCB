@@ -718,6 +718,11 @@
                         var prf = p.preco || (pcf ? pcf.preco : 0);
                         finMapa[kf].itens.push({ produto: p.produto, qnt: Number(p.qnt || 1), preco: prf, obs: p.obs || '', pedidoEm: p.pedidoEm || p.oi || '' });
                         finMapa[kf].total += Number(p.qnt || 1) * prf;
+                        // valor final já líquido (desconto/crédito/divisão por pessoas), gravado na linha de TOTAL da planilha e
+                        // mandado pelo Codigo.gs — substitui a soma bruta dos itens abaixo, senão o card mostrava o valor cheio.
+                        if (p.valorFinal != null && p.valorFinal !== '') finMapa[kf].valorFinal = Number(p.valorFinal);
+                        if (p.ajusteValor != null) finMapa[kf].ajusteValor = Number(p.ajusteValor) || 0;
+                        if (p.ajusteTxt) finMapa[kf].ajusteTxt = p.ajusteTxt;
                     }
                     var baseId = String(p.mesa).split('.')[0];
                     var mesaObj = estado.mesas.find(function(m) { return m.id == baseId; });
@@ -777,6 +782,18 @@
                     }
                 });
                 estado.pessoas.sort(function(a, b) { return chaveRecencia(b) - chaveRecencia(a); });
+                finLista.forEach(function(f) {
+                    if (f.valorFinal != null && Math.abs(f.valorFinal - f.total) > 0.004) {
+                        f.bruto = f.total;
+                        var ajusteNum = Math.max(0, Number(f.ajusteValor) || 0);
+                        // desconto/crédito (ajusteValor, com o texto gravado na planilha) é uma parte da diferença; o resto
+                        // (se houver) é dinheiro já recebido antes via "Dividir conta" — mostrado à parte, nunca como desconto.
+                        f.descontoAplicado = Math.min(ajusteNum, f.bruto - f.valorFinal);
+                        f.descontoTxt = f.ajusteTxt || 'Desconto/crédito';
+                        f.pagoAntesFin = Math.max(0, f.bruto - f.valorFinal - f.descontoAplicado);
+                        f.total = f.valorFinal;
+                    }
+                });
                 finLista.sort(function(a, b) { return ordemData(b.tchau).localeCompare(ordemData(a.tchau)); });
                 // comandas que acabei de fechar aparecem na hora em Finalizadas, até a planilha confirmar (aí vale a versão dela)
                 if (estado.finPend && estado.finPend.length) {
@@ -1544,7 +1561,7 @@
         }
         // uma barrinha horizontal por forma de pagamento (label + trilho preenchido + valor), igual a ".barra" do Novo Bar
         function relatoriosBarrasHtml(l) {
-            var formas = [['Dinheiro', l.din], ['PIX', l.pix], ['Débito', l.deb], ['Crédito', l.cre], ['Sem forma', l.sem]];
+            var formas = [['Dinheiro', l.din], ['PIX', l.pix], ['Débito', l.deb], ['Crédito', l.cre], ['Dividido', l.div || 0], ['Sem forma', l.sem]];
             var max = Math.max.apply(null, formas.map(function(f) { return f[1]; }).concat([0.01]));
             return formas.filter(function(f) { return f[1] > 0; }).map(function(f) {
                 var pct = Math.max(2, f[1] / max * 100);
@@ -2005,7 +2022,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-E';
+        var VERSAO_SITE = '03/12-K';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2892,6 +2909,17 @@
             if (!v) return '';
             return '<div style="font-size:0.8rem; font-weight:bold; color:#166534;">💳 Crédito: ' + brl(v) + '</div>';
         }
+        // Interpreta o que foi digitado no campo de desconto: termina com "%" -> porcentagem do total bruto da
+        // comanda (ex.: "30%" numa comanda de R$100 = R$30 de desconto); senão -> valor fixo em R$ (aceita "R$ 30",
+        // "30", "30,50" etc., ignorando o "R$" e espaços digitados). Sempre devolve um valor em R$, nunca negativo.
+        function valorDescontoCalc_(bruto, raw) {
+            var s = String(raw || '').trim();
+            if (!s) return 0;
+            var pct = /%\s*$/.test(s);
+            var num = parseFloat(s.replace(/[^\d.,\-]/g, '').replace(',', '.'));
+            if (!isFinite(num) || num <= 0) return 0;
+            return pct ? Math.max(0, (Number(bruto) || 0) * (num / 100)) : num;
+        }
         function escolherTipoAjuste(tipo) {
             if (!estado.fechamento) return;
             estado.fechamento.tipoAjuste = tipo;
@@ -2903,14 +2931,19 @@
         function atualizarAcobrarFechamento() {
             var f = estado.fechamento, m = f && acharMesa(f.id);
             if (!f || !m) return;
-            var ajuste = 0;
-            if (f.tipoAjuste === 'desconto') ajuste += Math.max(0, Number(f.desconto) || 0);
+            var ajuste = 0, descontoCalc = 0;
+            if (f.tipoAjuste === 'desconto') { descontoCalc = valorDescontoCalc_(totalMesaObj(m), f.desconto); ajuste += descontoCalc; }
             if (f.usarCredito) ajuste += Math.max(0, Number(f.creditoUsar) || 0);
             ajuste = Math.min(ajuste, saldoMesaObj(m));
             var aCobrar = saldoMesaObj(m) - ajuste;
             var elLinha = document.getElementById('fech-a-cobrar'), elValor = document.getElementById('fech-a-cobrar-valor');
             if (elLinha) elLinha.style.display = ajuste > 0 ? 'flex' : 'none';
             if (elValor) elValor.textContent = brl(aCobrar);
+            var elDescHint = document.getElementById('fech-desconto-hint');
+            if (elDescHint) {
+                elDescHint.style.display = (f.tipoAjuste === 'desconto' && f.desconto) ? 'block' : 'none';
+                elDescHint.textContent = '= ' + brl(descontoCalc) + ' de desconto';
+            }
             // crédito/desconto cobrindo 100%: desabilita a forma de pagamento (não precisa escolher nada pra fechar)
             var desabilitar = ajuste > 0 && aCobrar <= 0.004;
             var grid = document.getElementById('fech-formas-grid');
@@ -2968,7 +3001,7 @@
             var precisaForma = m.itens.length > 0 && !teste; // comanda de teste: pagamento opcional
             // desconto/crédito calculados ANTES dos botões de forma, pra já nascerem desabilitados quando o crédito cobre tudo
             var nomeCliFech = nomeClienteDaMesa(m), tipoAj = f.tipoAjuste || '', ajusteAtivo = 0;
-            if (tipoAj === 'desconto') ajusteAtivo += Math.max(0, Number(f.desconto) || 0);
+            if (tipoAj === 'desconto') ajusteAtivo += valorDescontoCalc_(totalMesaObj(m), f.desconto);
             if (f.usarCredito) ajusteAtivo += Math.max(0, Number(f.creditoUsar) || 0);
             ajusteAtivo = Math.min(ajusteAtivo, saldoMesaObj(m));
             var aCobrarAtivo = saldoMesaObj(m) - ajusteAtivo;
@@ -3005,7 +3038,8 @@
                         '<button type="button" onclick="escolherTipoAjuste(\'desconto\')" style="flex:1; min-width:5rem; border:2px solid #000; padding:0.35rem; background:' + (tipoAj === 'desconto' ? '#4ade80' : '#fff') + ';">Desconto</button>' +
                         (nomeCliFech ? '<button type="button" onclick="escolherTipoAjuste(\'credito\')" style="flex:1; min-width:5rem; border:2px solid #000; padding:0.35rem; background:' + (tipoAj === 'credito' ? '#4ade80' : '#fff') + ';">Dar crédito</button>' : '') +
                     '</div>' +
-                    (tipoAj === 'desconto' ? '<input type="number" min="0" step="0.01" placeholder="Valor do desconto (R$)" value="' + esc(f.desconto || '') + '" oninput="ajusteValorInput(this.value)" style="width:100%; box-sizing:border-box;">' : '') +
+                    (tipoAj === 'desconto' ? '<input type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 30 (R$ 30) ou 30% (30% de desconto)" value="' + esc(f.desconto || '') + '" oninput="ajusteValorInput(this.value)" style="width:100%; box-sizing:border-box;">' +
+                        '<div id="fech-desconto-hint" style="font-size:0.7rem; margin-top:0.2rem; color:#0369a1; display:' + (f.desconto ? 'block' : 'none') + ';">= ' + brl(valorDescontoCalc_(totalMesaObj(m), f.desconto)) + ' de desconto</div>' : '') +
                     (tipoAj === 'credito' ? '<input type="number" min="0" step="0.01" placeholder="Valor a conceder de crédito (R$)" value="' + esc(f.creditoConceder || '') + '" oninput="ajusteValorInput(this.value)" style="width:100%; box-sizing:border-box;">' +
                         '<div style="font-size:0.7rem; margin-top:0.2rem;">Fica guardado para ' + esc(nomeCliFech) + ' usar numa compra futura; não muda o total de hoje.</div>' : '') +
                     (nomeCliFech && Number(f.saldoCredito) > 0 ? '<div style="margin-top:0.4rem; padding-top:0.4rem; border-top:1px dashed #0369a1; font-size:0.8rem;">' +
@@ -3168,7 +3202,7 @@
             if (!m || m.itens.length === 0) { alert('Nenhum item lançado para imprimir.'); return; }
             var ajusteImp = {};
             if (estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
-                if (f.tipoAjuste === 'desconto') ajusteImp.desconto = Math.max(0, Number(f.desconto) || 0);
+                if (f.tipoAjuste === 'desconto') ajusteImp.desconto = valorDescontoCalc_(totalMesaObj(m), f.desconto);
                 if (f.usarCredito) ajusteImp.creditoUsar = Math.max(0, Number(f.creditoUsar) || 0);
                 ajusteImp.saldoCredito = f.saldoCredito;
             }
@@ -3222,7 +3256,7 @@
             // calculado AQUI (antes de exigir forma de pagamento) pra saber se o crédito/desconto já cobre 100% da conta
             var desconto = 0, creditoConceder = 0, creditoUsar = 0;
             if (!teste && estado.usuario && (estado.usuario.admin || estado.usuario.supreme)) {
-                if (f.tipoAjuste === 'desconto') desconto = Math.max(0, Number(f.desconto) || 0);
+                if (f.tipoAjuste === 'desconto') desconto = valorDescontoCalc_(totalMesaObj(mesaObj), f.desconto);
                 if (f.tipoAjuste === 'credito') creditoConceder = Math.max(0, Number(f.creditoConceder) || 0);
                 if (f.usarCredito) creditoUsar = Math.max(0, Number(f.creditoUsar) || 0);
             }
@@ -3276,7 +3310,13 @@
                 var agoraD = new Date(), pz = function(n) { return (n < 10 ? '0' : '') + n; };
                 var tchauLocal = pz(agoraD.getDate()) + '/' + pz(agoraD.getMonth() + 1) + '/' + agoraD.getFullYear() + ' ' + pz(agoraD.getHours()) + ':' + pz(agoraD.getMinutes()) + ':' + pz(agoraD.getSeconds());
                 var totalFp = 0, itensFp = mesaObj.itens.map(function(it) { totalFp += Number(it.qnt) * Number(it.preco); return { produto: it.produto, qnt: Number(it.qnt), preco: it.preco, obs: it.obs || '', pedidoEm: '' }; });
-                fpNovo = { k: 'pend|' + idAlvo + '|' + Date.now(), mesa: String(idAlvo), tchau: tchauLocal, abertura: mesaObj.abertaEm || '', itens: itensFp, total: totalFp, forma: forma, teste: !!teste, pend: true, t: Date.now(),
+                // mostra na hora (antes da planilha confirmar) já com desconto/crédito/divisão por pessoas descontados —
+                // senão a comanda aparecia em Finalizadas com o valor cheio por alguns segundos, sem o desconto dado.
+                var descAplicadoFp = Math.min(desconto, totalFp);
+                var credAplicadoFp = Math.min(creditoUsar, Math.max(0, totalFp - descAplicadoFp));
+                var pessoasPagoFp = Math.min(somaPessoasPagoMesa(mesaObj), Math.max(0, totalFp - descAplicadoFp - credAplicadoFp));
+                var totalFinalFp = totalFp - descAplicadoFp - credAplicadoFp - pessoasPagoFp;
+                fpNovo = { k: 'pend|' + idAlvo + '|' + Date.now(), mesa: String(idAlvo), tchau: tchauLocal, abertura: mesaObj.abertaEm || '', itens: itensFp, total: totalFinalFp, forma: forma, teste: !!teste, pend: true, t: Date.now(),
                            antes: (estado.finalizadas || []).filter(function(e) { return e.mesa === String(idAlvo) && !e.pend; }).length };
                 if (!estado.finPend) estado.finPend = [];
                 estado.finPend.push(fpNovo);
@@ -3467,13 +3507,13 @@
                         estado.pagamentosParciaisPorMesa[idChamada].push({ nome: nomeP, valor: valorP, forma: forma, hora: agoraBR(), tipo: 'pessoa' });
                         renderizar();
                     } else {
-                        alert('Não foi possível registrar o pagamento' + (r && r.error ? ': ' + r.error : '.'));
+                        alert('Pagamento de ' + nomeP + ' NÃO foi registrado' + (r && r.error ? ': ' + r.error : '.') + ' Tente novamente.');
                         if (estado.divisao && estado.divisao.id === d.id && estado.divisao.pessoasNomes[idx]) estado.divisao.pessoasNomes[idx].forma = '';
                         desenharDivisao();
                         divisaoAgendarSalvar_();
                     }
                 })
-                .catch(function() { alert('Falha de conexão. O pagamento pode não ter sido registrado — confira antes de imprimir.'); });
+                .catch(function() { alert('Pagamento de ' + nomeP + ' NÃO foi registrado: falha de conexão. Tente novamente.'); });
         }
         function divisaoDesfazerPagamentoPessoa(idx) {
             var d = estado.divisao, m = d && acharMesa(d.id);
@@ -3718,6 +3758,9 @@
                 porLinhaRemocao[ln].sort(function(a, b) { return b - a; }).forEach(function(idx) { d.atrib[ln].splice(idx, 1); });
                 if (!d.atrib[ln].length) delete d.atrib[ln];
             });
+            // guarda a forma escolhida ANTES de limpar d.formaDiv: senão a requisição abaixo manda forma vazia
+            // (o campo já foi zerado aqui embaixo) e o servidor sempre recusa com "Escolha a forma de pagamento."
+            var formaSel = d.formaDiv;
             d.fechandoNome = ''; d.formaDiv = ''; d.livreDiv = '';
             processarPedidos();
             renderizar();
@@ -3728,13 +3771,13 @@
                 sincronizar();
             };
             fetch(API_URL + '?acao=fechar_parcial&mesa=' + encodeURIComponent(idAlvo) + '&itens=' + encodeURIComponent(JSON.stringify(itensEnvio)) +
-                  '&nome=' + encodeURIComponent(nome) + '&forma=' + encodeURIComponent(livre ? '' : d.formaDiv) + (livre ? '&forma_livre=' + encodeURIComponent(livre) : ''))
+                  '&nome=' + encodeURIComponent(nome) + '&forma=' + encodeURIComponent(livre ? '' : formaSel) + (livre ? '&forma_livre=' + encodeURIComponent(livre) : ''))
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     if (r && r.result === 'success') { sincronizar(); return; }
-                    desfazer((r && r.error) || 'Não foi possível fechar essa parte. Confira se a versão nova do Codigo.gs está implantada.');
+                    desfazer('Pagamento de ' + nome + ' NÃO foi registrado: ' + ((r && r.error) || 'não foi possível fechar essa parte. Confira se a versão nova do Codigo.gs está implantada.') + ' Tente novamente.');
                 })
-                .catch(function() { desfazer('Falha de conexão. Essa parte não foi fechada; tente novamente.'); });
+                .catch(function() { desfazer('Pagamento de ' + nome + ' NÃO foi registrado: falha de conexão. Tente novamente.'); });
         }
 
         // ---------- impressão térmica / comandas finalizadas ----------
@@ -3976,6 +4019,9 @@
             Object.keys(d.porForma).forEach(function(k) { totalVendas += d.porForma[k].valor || 0; });
             var emAberto = 0; (d.aberto || []).forEach(function(c) { emAberto += c.total || 0; });
             var totVip = 0; (d.vip || []).forEach(function(c) { totVip += c.total || 0; });
+            // comandas que tiveram desconto/crédito hoje (vem de "fin" = estado.finalizadas, já com descontoAplicado calculado)
+            var descontosResumo = (fin || []).filter(function(f) { return f.descontoAplicado > 0 && f.forma !== 'Teste'; });
+            var totalDescontosResumo = descontosResumo.reduce(function(a, f) { return a + f.descontoAplicado; }, 0);
             var larguraPag = larg === '42mm' ? '58mm' : '80mm';
             return '<!doctype html><html><head><meta charset="utf-8"><title>Fechamento do dia</title><style>' +
                 '@page{size:' + larguraPag + ' auto;margin:0}' +
@@ -3989,6 +4035,7 @@
                 lin('Pix', brl(vf('PIX'))) + lin('Deb', brl(vf('Débito'))) + lin('Cre', brl(vf('Crédito'))) + lin('Din', brl(vf('Dinheiro'))) +
                 '<hr>' + lin('Em aberto', brl(emAberto)) + lin('Contas VIP (consumo do dia)', brl(totVip)) +
                 '<hr>' + lin('Vendas Cozinha', brl((d.cozinha || {}).valor || 0)) + lin('Vendas Bar', brl((d.bar || {}).valor || 0)) + lin('Vendas Caixa', brl((d.caixa || {}).valor || 0)) +
+                (descontosResumo.length ? '<hr>' + lin('Descontos dados', brl(totalDescontosResumo), 'b') + descontosResumo.map(function(f) { return lin(rotuloChave(f.mesa), '-' + brl(f.descontoAplicado)); }).join('') : '') +
                 '<div style="height:8mm"></div></body></html>';
         }
         function finalizarDia() {
@@ -4284,16 +4331,22 @@
                 } else if (estado.abaAtiva === 'produtos') {
                     main.innerHTML = produtosPaginaHtml();
                 } else if (estado.abaAtiva === 'finalizadas') {
-                    var finHtml = '', totalFin = 0, porForma = {}, totalVipFin = 0;
+                    var finHtml = '', totalFin = 0, porForma = {}, totalVipFin = 0, descontosFin = [], totalDescontosFin = 0;
                     estado.finalizadas.forEach(function(f) {
                         if (ehVip(f.mesa)) { totalVipFin += f.total; }
                         else if (f.forma === 'Teste') { /* teste: não entra nos totais */ } else { totalFin += f.total; var nf = f.forma || 'Sem forma'; porForma[nf] = (porForma[nf] || 0) + f.total; }
+                        if (f.descontoAplicado > 0 && f.forma !== 'Teste') { descontosFin.push(f); totalDescontosFin += f.descontoAplicado; }
                         var linhasF = f.itens.map(function(it) {
                             var obsLimpo = obsSemMarcaTeste(it.obs);
                             return '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + it.qnt + 'x ' + esc(it.produto) + (obsLimpo ? ' <small>(📝 ' + esc(obsLimpo) + ')</small>' : '') + (soHora(it.pedidoEm) ? ' <small>às ' + esc(soHora(it.pedidoEm)) + '</small>' : '') + '</span><span>' + brl(it.qnt * it.preco) + '</span></div>';
                         }).join('');
                         finHtml += '<div class="mesa-card' + (f.teste || f.forma === 'Teste' ? ' teste' : '') + '" style="height:auto; gap:0.5rem; cursor:default;">' +
                             '<div style="display:flex; justify-content:space-between;"><strong>' + (ehVip(f.mesa) ? '⭐ ' : '') + esc(rotuloChave(f.mesa)) + clienteDaMesaFin(f) + '</strong>' + (f.teste || f.forma === 'Teste' ? etiquetaTeste() : '') + '<strong>' + brl(f.total) + '</strong></div>' +
+                            ((f.descontoAplicado > 0 || f.pagoAntesFin > 0) ? '<div style="font-size:0.78rem; color:#0369a1;">' +
+                                '<div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>' + brl(f.bruto) + '</span></div>' +
+                                (f.descontoAplicado > 0 ? '<div style="display:flex; justify-content:space-between;"><span>' + esc(f.descontoTxt) + '</span><span>-' + brl(f.descontoAplicado) + '</span></div>' : '') +
+                                (f.pagoAntesFin > 0 ? '<div style="display:flex; justify-content:space-between;"><span>Pago antes (dividir conta)</span><span>-' + brl(f.pagoAntesFin) + '</span></div>' : '') +
+                            '</div>' : '') +
                             '<small>Aberta: ' + esc(f.abertura) + '<br>Fechada: ' + esc(f.tchau) + (f.forma ? '<br>💳 Pagamento: <b>' + esc(f.forma) + '</b>' : '') + '</small>' +
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasF + '</div>' +
                             '<div style="display:flex; gap:0.5rem;"><button data-k="' + esc(f.k) + '" onclick="imprimirFinalizada(this.getAttribute(\'data-k\'))" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir</button>' +
@@ -4305,7 +4358,9 @@
                     main.innerHTML = '<div>' +
                         '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
                             '<div><h2 style="color:#000;">✅ Comandas finalizadas: ' + estado.finalizadas.length + ' | ' + brl(totalFin) + '</h2>' +
-                            '<div style="color:#000; font-size:0.85rem;">' + Object.keys(porForma).map(function(k) { return esc(k) + ': <b>' + brl(porForma[k]) + '</b>'; }).join(' &nbsp;|&nbsp; ') + (totalVipFin > 0 ? '<br>⭐ VIP (mensal, fora do caixa): <b>' + brl(totalVipFin) + '</b>' : '') + '</div></div>' +
+                            '<div style="color:#000; font-size:0.85rem;">' + Object.keys(porForma).map(function(k) { return esc(k) + ': <b>' + brl(porForma[k]) + '</b>'; }).join(' &nbsp;|&nbsp; ') + (totalVipFin > 0 ? '<br>⭐ VIP (mensal, fora do caixa): <b>' + brl(totalVipFin) + '</b>' : '') +
+                                (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
+                            '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
                                 '<label>Papel: <select onchange="mudarPapel(this.value)" style="width:auto;"><option value="80"' + (papel === '80' ? ' selected' : '') + '>80 mm</option><option value="58"' + (papel === '58' ? ' selected' : '') + '>58 mm</option></select></label>' +
                                 '<label>Imprimir em: <select onchange="mudarDestino(this.value)" style="width:auto;"><option value="local"' + (lerConfig('destino', 'local') === 'local' ? ' selected' : '') + '>Este aparelho</option><option value="fila"' + (lerConfig('destino', 'local') === 'fila' ? ' selected' : '') + '>Impressora do bar</option></select></label>' +
