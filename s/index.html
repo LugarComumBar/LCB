@@ -30,17 +30,14 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
         html, body { max-width: 100%; overflow-x: hidden; }
-        /* bonequinho de espera: anima enquanto o sistema confere a senha e carrega os dados, pra distrair quem está esperando */
-        .lcb-loader { display: flex; align-items: center; justify-content: center; height: 3rem; margin: 0.4rem 0; }
-        .lcb-loader-boneco { position: relative; width: 1.6rem; height: 2.6rem; animation: lcb-pular 0.5s ease-in-out infinite; }
-        .lcb-loader-cabeca { position: absolute; top: 0; left: 0.35rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: #f1c73d; }
-        .lcb-loader-corpo { position: absolute; top: 0.85rem; left: 0.25rem; width: 1.1rem; height: 1rem; border-radius: 0.25rem; background: #009c3b; }
-        .lcb-loader-perna { position: absolute; top: 1.75rem; width: 0.35rem; height: 0.75rem; border-radius: 0.15rem; background: #1d3f9e; transform-origin: top center; }
-        .lcb-loader-perna-1 { left: 0.3rem; animation: lcb-perna1 0.5s ease-in-out infinite; }
-        .lcb-loader-perna-2 { left: 0.9rem; animation: lcb-perna2 0.5s ease-in-out infinite; }
-        @keyframes lcb-pular { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.3rem); } }
-        @keyframes lcb-perna1 { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
-        @keyframes lcb-perna2 { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+        /* bonequinho de espera: balança enquanto o sistema confere a senha e carrega os dados, pra distrair quem está esperando */
+        .lcb-loader { display: flex; align-items: center; justify-content: center; gap: 0.4rem; height: 3rem; margin: 0.4rem 0; }
+        .lcb-loader-marx { position: relative; display: flex; align-items: center; gap: 0.3rem; animation: lcb-marx-balanco 0.6s ease-in-out infinite; transform-origin: bottom center; }
+        .lcb-marx-cabeca { position: relative; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: #e8b88a; }
+        .lcb-marx-cabelo { position: absolute; top: -0.35rem; left: -0.15rem; width: 2.1rem; height: 1rem; border-radius: 1rem 1rem 0 0; background: #4b4b4b; }
+        .lcb-marx-barba { position: absolute; bottom: -0.55rem; left: 50%; transform: translateX(-50%); width: 1.7rem; height: 1.15rem; border-radius: 0 0 0.85rem 0.85rem; background: #4b4b4b; }
+        .lcb-marx-foice { font-size: 1.5rem; line-height: 1; animation: lcb-marx-balanco 0.6s ease-in-out infinite reverse; }
+        @keyframes lcb-marx-balanco { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
         body { background-color: #dc2626; color: #000; min-height: 100vh; display: flex; flex-direction: column; }
         header { background-color: #b91c1c; border-bottom: 2px solid #991b1b; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
         h1 { font-size: 1.5rem; font-weight: bold; color: #facc15; }
@@ -268,9 +265,9 @@
                 }).catch(function() { return res; });
             });
         };
-        // bonequinho animado, pra mostrar durante a espera de resposta do servidor (login e carregamento inicial)
+        // bonequinho de espera (Karl Marx com foice e martelo), pra mostrar durante a resposta do servidor (login e carregamento inicial)
         function lcbLoaderHtml_(texto) {
-            return '<div class="lcb-loader"><div class="lcb-loader-boneco"><div class="lcb-loader-cabeca"></div><div class="lcb-loader-corpo"></div><div class="lcb-loader-perna lcb-loader-perna-1"></div><div class="lcb-loader-perna lcb-loader-perna-2"></div></div></div>' +
+            return '<div class="lcb-loader"><div class="lcb-loader-marx"><div class="lcb-marx-cabeca"><div class="lcb-marx-cabelo"></div><div class="lcb-marx-barba"></div></div><div class="lcb-marx-foice">☭</div></div></div>' +
                 (texto ? '<div style="text-align:center;">' + texto + '</div>' : '');
         }
         function pedirChave(aviso) {
@@ -1961,7 +1958,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-E';
+        var VERSAO_SITE = '02/12-G';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3999,7 +3996,7 @@
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasF + '</div>' +
                             '<div style="display:flex; gap:0.5rem;"><button data-k="' + esc(f.k) + '" onclick="imprimirFinalizada(this.getAttribute(\'data-k\'))" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir</button>' +
                             (f.pend ? '<span style="flex:1; font-size:0.8rem; align-self:center;">⏳ gravando na planilha…</span>' : '<button data-k="' + esc(f.k) + '" onclick="pdfFinalizada(this.getAttribute(\'data-k\'))" style="background:#fff; border:2px solid #000; flex:1;">📄 PDF (Drive)</button>') +
-                            ((f.teste || f.forma === 'Teste') && !ehVip(f.mesa) && !f.pend && souDonoDoTeste(f) ? '<button data-k="' + esc(f.k) + '" onclick="apagarFinalizada(this.getAttribute(\'data-k\'))" style="background:#7f1d1d; color:#fff; border:2px solid #000;">🗑️ Apagar</button>' : '') + '</div>' +
+                            (!ehVip(f.mesa) && !f.pend && ((f.teste || f.forma === 'Teste') ? souDonoDoTeste(f) : souTeste()) ? '<button data-k="' + esc(f.k) + '" onclick="apagarFinalizada(this.getAttribute(\'data-k\'))" style="background:#7f1d1d; color:#fff; border:2px solid #000;">🗑️ Apagar</button>' : '') + '</div>' +
                         '</div>';
                     });
                     var papel = lerConfig('papel', '80');
