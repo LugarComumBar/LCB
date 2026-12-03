@@ -583,6 +583,19 @@
             for (var i = 0; i < m.itens.length; i++) t += m.itens[i].qnt * m.itens[i].preco;
             return t;
         }
+        // soma do que já foi pago nessa mesa pela divisão "por pessoas" (partes iguais) — "por produto" não entra aqui
+        // porque ali o item já sai de verdade da comanda, então totalMesaObj(m) já vem menor sozinho.
+        function somaPessoasPagoMesa(m) {
+            var idMesa = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            var lista = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idMesa]) || [];
+            var s = 0;
+            for (var i = 0; i < lista.length; i++) if (lista[i].tipo === 'pessoa') s += Number(lista[i].valor) || 0;
+            return s;
+        }
+        // quanto ainda falta cobrar dessa mesa (total dos itens em aberto, menos o que já foi pago por pessoa)
+        function saldoMesaObj(m) {
+            return Math.max(0, totalMesaObj(m) - somaPessoasPagoMesa(m));
+        }
 
         // ---- modo TESTE (login Queen): pedidos marcados com [TESTE] na observação, mostrados em roxo com a etiqueta TESTE ----
         function souTeste() { return !!(estado.usuario && estado.usuario.supreme); } // papel supreme (coluna C da aba Key)
@@ -854,6 +867,7 @@
                         if (data.frequentes) estado.frequentes = data.frequentes;
                         if (data.clientes) estado.clientes = data.clientes;
                         if (data.telefones) estado.telefones = data.telefones;
+                        if (data.pagamentosParciais) estado.pagamentosParciaisPorMesa = data.pagamentosParciais;
                         if (data.usuario) { estado.usuario = data.usuario; estado.versao = data.versao || 'antiga'; atualizarUsuario(); }
                         if (data.pedidos) {
                             limparFechando(data.pedidos);
@@ -1974,7 +1988,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-N';
+        var VERSAO_SITE = '02/12-O';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2556,7 +2570,7 @@
                                 '</div>';
                         }
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
-                            '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + creditoBadgeHtml(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(totalMesaObj(ma)) + '</span>' : '<strong>' + brl(totalMesaObj(ma)) + '</strong>') + '</div>' +
+                            '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + creditoBadgeHtml(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(saldoMesaObj(ma)) + '</span>' : '<strong>' + brl(saldoMesaObj(ma)) + '</strong>') + '</div>' +
                             (ma.abertaEm ? '<small>Aberta em ' + esc(ma.abertaEm) + '</small>' : '') +
                             (comandaVencida(ma) ? '<div style="width:100%; box-sizing:border-box; text-align:center; font-size:1.4rem; line-height:1.1; letter-spacing:0.01em; padding:0.25rem 0; white-space:nowrap;">⚠️ ATENÇÃO +12h</div>' : '') +
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasAb + '</div>' +
@@ -2772,7 +2786,7 @@
             if (!exigirAdmin()) return;
             var abertas = todasMesas().filter(function(m) { return m.status === 'ocupada' && m.itens.length > 0 && !m.vip; });
             if (abertas.length === 0) { alert('Não há comandas abertas.'); return; }
-            if (!confirm('Encerrar ' + abertas.length + ' comanda(s) em aberto, total ' + brl(abertas.reduce(function(a, m) { return a + totalMesaObj(m); }, 0)) + '?')) return;
+            if (!confirm('Encerrar ' + abertas.length + ' comanda(s) em aberto, total ' + brl(abertas.reduce(function(a, m) { return a + saldoMesaObj(m); }, 0)) + '?')) return;
             fetch(API_URL + '?acao=encerrar_todas')
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
@@ -2871,8 +2885,8 @@
             var ajuste = 0;
             if (f.tipoAjuste === 'desconto') ajuste += Math.max(0, Number(f.desconto) || 0);
             if (f.usarCredito) ajuste += Math.max(0, Number(f.creditoUsar) || 0);
-            ajuste = Math.min(ajuste, totalMesaObj(m));
-            var aCobrar = totalMesaObj(m) - ajuste;
+            ajuste = Math.min(ajuste, saldoMesaObj(m));
+            var aCobrar = saldoMesaObj(m) - ajuste;
             var elLinha = document.getElementById('fech-a-cobrar'), elValor = document.getElementById('fech-a-cobrar-valor');
             if (elLinha) elLinha.style.display = ajuste > 0 ? 'flex' : 'none';
             if (elValor) elValor.textContent = brl(aCobrar);
@@ -2909,7 +2923,7 @@
             estado.fechamento.usarCredito = checked;
             if (checked) {
                 var m = acharMesa(estado.fechamento.id);
-                estado.fechamento.creditoUsar = Math.min(Number(estado.fechamento.saldoCredito) || 0, m ? totalMesaObj(m) : 0);
+                estado.fechamento.creditoUsar = Math.min(Number(estado.fechamento.saldoCredito) || 0, m ? saldoMesaObj(m) : 0);
             } else {
                 estado.fechamento.creditoUsar = '';
             }
@@ -2935,8 +2949,13 @@
             var nomeCliFech = nomeClienteDaMesa(m), tipoAj = f.tipoAjuste || '', ajusteAtivo = 0;
             if (tipoAj === 'desconto') ajusteAtivo += Math.max(0, Number(f.desconto) || 0);
             if (f.usarCredito) ajusteAtivo += Math.max(0, Number(f.creditoUsar) || 0);
-            ajusteAtivo = Math.min(ajusteAtivo, totalMesaObj(m));
-            var aCobrarAtivo = totalMesaObj(m) - ajusteAtivo;
+            ajusteAtivo = Math.min(ajusteAtivo, saldoMesaObj(m));
+            var aCobrarAtivo = saldoMesaObj(m) - ajusteAtivo;
+            var jaPagosFech = (function() {
+                var idF = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+                var lista = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idF]) || [];
+                return lista.filter(function(p) { return p.tipo === 'pessoa'; });
+            })();
             var pagtoDesabilitado = ajusteAtivo > 0 && aCobrarAtivo <= 0.004; // crédito/desconto cobre 100%: não precisa de forma de pagamento
             var botoes = '';
             if (teste) {
@@ -2972,7 +2991,7 @@
                     (nomeCliFech && Number(f.saldoCredito) > 0 ? '<div style="margin-top:0.4rem; padding-top:0.4rem; border-top:1px dashed #0369a1; font-size:0.8rem;">' +
                         '💳 Crédito disponível de ' + esc(nomeCliFech) + ': <b>' + brl(f.saldoCredito) + '</b>' +
                         '<label style="display:block; margin-top:0.3rem;"><input type="checkbox" id="fech-usar-credito" ' + (f.usarCredito ? 'checked' : '') + ' onchange="alternarUsarCredito(this.checked)" style="width:auto; display:inline-block; margin-right:0.4rem;"> Usar nesse fechamento (abate do total)</label>' +
-                        (f.usarCredito ? '<input type="number" min="0" step="0.01" max="' + Math.min(Number(f.saldoCredito) || 0, totalMesaObj(m)) + '" value="' + esc(f.creditoUsar != null ? f.creditoUsar : '') + '" oninput="creditoUsarInput(this.value)" style="width:100%; box-sizing:border-box; margin-top:0.3rem;">' : '') +
+                        (f.usarCredito ? '<input type="number" min="0" step="0.01" max="' + Math.min(Number(f.saldoCredito) || 0, saldoMesaObj(m)) + '" value="' + esc(f.creditoUsar != null ? f.creditoUsar : '') + '" oninput="creditoUsarInput(this.value)" style="width:100%; box-sizing:border-box; margin-top:0.3rem;">' : '') +
                         (f.usarCredito ? '<div id="fech-credito-restante" style="margin-top:0.3rem; font-size:0.75rem;">Crédito restante após esse fechamento: <b>' + brl(Math.max(0, (Number(f.saldoCredito) || 0) - Math.max(0, Number(f.creditoUsar) || 0))) + '</b></div>' : '') +
                     '</div>' : '') +
                 '</div>';
@@ -2980,8 +2999,12 @@
             el.innerHTML = '<div style="background:#fff; border:3px solid #000; border-radius:0.75rem; padding:1rem; width:100%; max-width:26rem; color:#000; max-height:90vh; overflow:auto;">' +
                 '<h3 style="margin-bottom:0.5rem;">Fechar ' + esc(nomeMesa(m)) + '</h3>' + (m.vip ? '<div style="font-size:0.75rem; margin-bottom:0.5rem;">⭐ Conta VIP (mensal): vai para a aba VIP e não entra no caixa do dia.</div>' : '') +
                 '<div style="display:flex; flex-direction:column; gap:0.2rem; margin-bottom:0.5rem;">' + linhas + '</div>' +
-                '<div style="display:flex; justify-content:space-between; font-weight:bold; border-top:1px dashed #000; padding-top:0.4rem;"><span>TOTAL</span><span>' + brl(totalMesaObj(m)) + '</span></div>' +
-                '<div id="fech-a-cobrar" style="display:' + (ajusteAtivo > 0 ? 'flex' : 'none') + '; justify-content:space-between; font-weight:bold; color:#0369a1;"><span>A cobrar (com desconto/crédito)</span><span id="fech-a-cobrar-valor">' + brl(totalMesaObj(m) - ajusteAtivo) + '</span></div>' +
+                (jaPagosFech.length ? '<div style="font-size:0.8rem; background:#dcfce7; border:1px solid #16a34a; border-radius:0.4rem; padding:0.4rem; margin-bottom:0.4rem;">' +
+                    '<b>✔ Já pago nesta comanda:</b><br>' + jaPagosFech.map(function(p) {
+                        return esc(p.nome) + ' — pagou ' + brl(p.valor) + (p.forma ? ' (' + esc(p.forma) + ')' : '') + ' às ' + esc(soHora(p.hora));
+                    }).join('<br>') + '</div>' : '') +
+                '<div style="display:flex; justify-content:space-between; font-weight:bold; border-top:1px dashed #000; padding-top:0.4rem;"><span>TOTAL' + (jaPagosFech.length ? ' (restante)' : '') + '</span><span>' + brl(saldoMesaObj(m)) + '</span></div>' +
+                '<div id="fech-a-cobrar" style="display:' + (ajusteAtivo > 0 ? 'flex' : 'none') + '; justify-content:space-between; font-weight:bold; color:#0369a1;"><span>A cobrar (com desconto/crédito)</span><span id="fech-a-cobrar-valor">' + brl(saldoMesaObj(m) - ajusteAtivo) + '</span></div>' +
                 (m.itens.length > 0 && !m.vip ? '<div style="border:2px dashed #000; border-radius:0.5rem; padding:0.5rem; margin-top:0.5rem;">' +
                     '<div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem;">➗ Dividir conta</div>' +
                     '<div style="display:flex; gap:0.5rem;">' +
@@ -3366,22 +3389,69 @@
         // mas só de referência/visual (não existe item pra fechar de verdade: a divisão aqui é por cabeça, não por item).
         function divisaoAbrirPagamentoPessoa(idx) { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = idx; estado.divisao.formaDiv = ''; estado.divisao.livreDiv = ''; desenharDivisao(); } }
         function divisaoCancelarPagamentoPessoa() { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = null; desenharDivisao(); } }
+        // valor da parte de 1 pessoa na divisão "por pessoas" — mesma conta usada em desenharDivisao (última pessoa leva a sobra do arredondamento)
+        function divisaoValorParte_(m, d, idx) {
+            var total = totalMesaObj(m), n = Number(d.npessoas) || 0;
+            var cada = n > 0 ? Math.floor(total * 100 / n) / 100 : 0;
+            var sobra = n > 0 ? Math.round((total - cada * n) * 100) / 100 : 0;
+            return cada + (idx === n - 1 ? sobra : 0);
+        }
         function confirmarPagamentoPessoa(idx) {
-            var d = estado.divisao;
-            if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
+            var d = estado.divisao, m = d && acharMesa(d.id);
+            if (!d || !m || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
             var livre = (estado.usuario && estado.usuario.admin) ? String(d.livreDiv || '').replace(/\s+/g, ' ').trim().substring(0, 60) : '';
             if (!d.formaDiv && !livre) { alert('Escolha a forma de pagamento.'); return; }
-            d.pessoasNomes[idx].forma = livre || d.formaDiv;
+            var formaSel = d.formaDiv;
+            var forma = livre || formaSel;
+            var valorP = divisaoValorParte_(m, d, idx);
+            var nomeP = (d.pessoasNomes[idx].nome || ('Pessoa ' + (idx + 1))).trim();
+            var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            d.pessoasNomes[idx].forma = forma;
             d.fechandoIdxPessoa = null; d.formaDiv = ''; d.livreDiv = '';
             desenharDivisao();
             divisaoAgendarSalvar_();
+            fetch(API_URL + '?acao=pagamento_parcial_pessoa&mesa=' + encodeURIComponent(idChamada) + '&nome=' + encodeURIComponent(nomeP) + '&valor=' + encodeURIComponent(valorP) +
+                '&forma=' + encodeURIComponent(livre ? '' : formaSel) + (livre ? '&forma_livre=' + encodeURIComponent(livre) : ''))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (r && r.result === 'success') {
+                        if (!estado.pagamentosParciaisPorMesa) estado.pagamentosParciaisPorMesa = {};
+                        if (!estado.pagamentosParciaisPorMesa[idChamada]) estado.pagamentosParciaisPorMesa[idChamada] = [];
+                        estado.pagamentosParciaisPorMesa[idChamada].push({ nome: nomeP, valor: valorP, forma: forma, hora: agoraBR(), tipo: 'pessoa' });
+                        renderizar();
+                    } else {
+                        alert('Não foi possível registrar o pagamento' + (r && r.error ? ': ' + r.error : '.'));
+                        if (estado.divisao && estado.divisao.id === d.id && estado.divisao.pessoasNomes[idx]) estado.divisao.pessoasNomes[idx].forma = '';
+                        desenharDivisao();
+                        divisaoAgendarSalvar_();
+                    }
+                })
+                .catch(function() { alert('Falha de conexão. O pagamento pode não ter sido registrado — confira antes de imprimir.'); });
         }
         function divisaoDesfazerPagamentoPessoa(idx) {
-            var d = estado.divisao;
-            if (!d || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
-            d.pessoasNomes[idx].forma = '';
+            var d = estado.divisao, m = d && acharMesa(d.id);
+            if (!d || !m || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
+            var pd = d.pessoasNomes[idx];
+            if (!pd.forma) return;
+            var valorP = divisaoValorParte_(m, d, idx);
+            var nomeP = (pd.nome || ('Pessoa ' + (idx + 1))).trim();
+            var formaAntiga = pd.forma;
+            var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            pd.forma = '';
             desenharDivisao();
             divisaoAgendarSalvar_();
+            fetch(API_URL + '?acao=pagamento_parcial_pessoa_desfazer&mesa=' + encodeURIComponent(idChamada) + '&nome=' + encodeURIComponent(nomeP) + '&valor=' + encodeURIComponent(valorP) + '&forma=' + encodeURIComponent(formaAntiga))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    if (r && r.result === 'success' && estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idChamada]) {
+                        var lst = estado.pagamentosParciaisPorMesa[idChamada];
+                        for (var ii = lst.length - 1; ii >= 0; ii--) {
+                            if (lst[ii].tipo === 'pessoa' && lst[ii].nome === nomeP && Math.abs((Number(lst[ii].valor) || 0) - valorP) < 0.005) { lst.splice(ii, 1); break; }
+                        }
+                    }
+                    renderizar();
+                })
+                .catch(function() {});
         }
         // d.atrib[linha] = array de { nome, qtd } — cada linha de pedido pode ser repartida entre várias pessoas (cada pessoa leva uma quantidade inteira do produto)
         function divisaoAddLinha(linha) {
@@ -3474,10 +3544,11 @@
                             (souEuP ? pagamentoP : '<button type="button" onclick="divisaoAbrirPagamentoPessoa(' + ip + ')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">💳 Fechar parte de ' + (esc(pd.nome) || ('Pessoa ' + (ip + 1))) + '</button>')) +
                     '</div>';
                 }
+                var saldoPessoas = saldoMesaObj(m);
                 corpo = '<label style="font-size:0.85rem;">Número de pessoas</label>' +
                     '<input type="number" inputmode="numeric" data-foco="npessoas" min="1" max="30" value="' + esc(d.npessoas) + '" placeholder="Ex.: 2" oninput="divisaoNpessoas(this.value)" style="width:100%; margin:0.25rem 0 0.75rem;">' +
-                    (n > 0 ? (listaPessoas + '<p style="font-size:0.8rem; margin-top:0.5rem;">' + qtdPagas + ' de ' + n + ' já pagaram.</p>') : '<p style="color:#991b1b; font-size:0.85rem;">Digite o número de pessoas</p>') +
-                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Isso é só para referência (o nome e a forma de pagamento marcados aqui não mudam nada no sistema). A comanda continua inteira; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles.</p>' +
+                    (n > 0 ? (listaPessoas + '<p style="font-size:0.8rem; margin-top:0.5rem;">' + qtdPagas + ' de ' + n + ' já pagaram.' + (qtdPagas > 0 ? ' Falta cobrar: <b>' + brl(saldoPessoas) + '</b>.' : '') + '</p>') : '<p style="color:#991b1b; font-size:0.85rem;">Digite o número de pessoas</p>') +
+                    '<p style="font-size:0.75rem; margin-top:0.5rem;">Ao confirmar o pagamento de alguém aqui, o valor já fica registrado e descontado do que falta cobrar — mesmo se você sair e voltar nessa tela. A comanda continua aberta; feche normalmente em "Fechar Conta" quando todos já tiverem pago a parte deles (só vai pedir a forma de pagamento do que ainda falta).</p>' +
                     '<button type="button" onclick="escolherModoDivisao(null)" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.75rem;">← Voltar</button>';
             } else { // 'produto'
                 if (!m.itens.length) {
@@ -3586,7 +3657,7 @@
             var idAlvo = m.pessoa ? m.id : (m.idExibicao || m.id);
             if (!estado.pagamentosParciaisPorMesa) estado.pagamentosParciaisPorMesa = {};
             if (!estado.pagamentosParciaisPorMesa[idAlvo]) estado.pagamentosParciaisPorMesa[idAlvo] = [];
-            estado.pagamentosParciaisPorMesa[idAlvo].push({ nome: nome, valor: valorPago, forma: livre || d.formaDiv, hora: agoraBR() });
+            estado.pagamentosParciaisPorMesa[idAlvo].push({ nome: nome, valor: valorPago, forma: livre || d.formaDiv, hora: agoraBR(), tipo: 'produto' });
             if (!estado.cancelPend) estado.cancelPend = [];
             var regs = pedidos.map(function(x) { return { sig: sigItem(x.p), q: x.a.qtd, qo: Number(x.p.qnt), t: Date.now() }; });
             estado.cancelPend = estado.cancelPend.concat(regs);
@@ -4070,8 +4141,8 @@
                         var classeOcupada = m.status === 'ocupada' ? 'ocupada' : '';
                         var classeSelecionada = (String(m.id) === String(estado.mesaSelecionadaId) ? 'selecionada' : '') + (mesaTeste(m) ? ' teste' : '');
                         var valorCard = m.vip
-                            ? '<span style="font-size: 0.875rem; font-weight: normal;">' + brl(totalMesaObj(m)) + '</span>'
-                            : '<strong style="font-size: 1.1rem;">' + brl(totalMesaObj(m)) + '</strong>';
+                            ? '<span style="font-size: 0.875rem; font-weight: normal;">' + brl(saldoMesaObj(m)) + '</span>'
+                            : '<strong style="font-size: 1.1rem;">' + brl(saldoMesaObj(m)) + '</strong>';
                         var textoStatus = m.status === 'ocupada'
                             ? (m.itens.length > 0 ? valorCard + '<br>' + m.itens.length + ' itens' : 'Sem pedidos')
                             : 'Livre';
@@ -4111,14 +4182,14 @@
                     var abertasTodas = todasMesas().filter(function(m) { return m.status === 'ocupada' && m.itens.length > 0; });
                     var vipLista = abertasTodas.filter(function(m) { return m.vip; });
                     var abertasLista = abertasTodas.filter(function(m) { return !m.vip; });
-                    var totalAbertas = abertasLista.reduce(function(a, m) { return a + totalMesaObj(m); }, 0);
+                    var totalAbertas = abertasLista.reduce(function(a, m) { return a + saldoMesaObj(m); }, 0);
                     var abHtml = '', vipAbHtml = '';
                     for (var ab = 0; ab < abertasTodas.length; ab++) {
                         var ma = abertasTodas[ab];
                         var cartaoAb = htmlCartaoAberto(ma);
                         if (ma.vip) vipAbHtml += cartaoAb; else abHtml += cartaoAb;
                     }
-                    var totalVipAb = vipLista.reduce(function(a, m) { return a + totalMesaObj(m); }, 0);
+                    var totalVipAb = vipLista.reduce(function(a, m) { return a + saldoMesaObj(m); }, 0);
                     var mesaSelAb = acharMesa(estado.mesaSelecionadaId);
                     var lateralAb = mesaSelAb
                         ? htmlPainelMesa(mesaSelAb)
