@@ -1988,7 +1988,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '02/12-O';
+        var VERSAO_SITE = '03/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2569,9 +2569,13 @@
                                         : '<button type="button" onclick="event.stopPropagation(); mudarEstadoVarios(' + idsIa + ', \'entregue\')" title="Marcar como entregue" style="background:#22c55e; border:2px solid #000; border-radius:0.4rem; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:bold; min-height:0;">✔ ENTREGAR</button>')) + '</span>' +
                                 '</div>';
                         }
+                        var idCartaoAb = String(ma.pessoa ? ma.id : (ma.idExibicao || ma.id));
+                        var jaPagosCartao = ((estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idCartaoAb]) || []).filter(function(p) { return p.tipo === 'pessoa'; });
                         var cartaoAb = '<div class="mesa-card ocupada' + (mesaTemPendenteEntrega(ma) ? ' pendente-entrega' : '') + (mesaTemPronto(ma) ? ' piscando' : '') + (mesaTeste(ma) ? ' teste' : '') + (comandaVencida(ma) ? ' comanda-vencida' : '') + (String(ma.id) === String(estado.mesaSelecionadaId) ? ' selecionada' : '') + ' cartao-aberto" data-id="' + esc(ma.id) + '" onclick="selecionarMesa(this.getAttribute(\'data-id\'))">' +
                             '<div style="display:flex; justify-content:space-between;"><div><strong>' + iconeCartao(ma) + esc(tituloCartao(ma)) + '</strong>' + clienteDaMesaAberta(ma) + creditoBadgeHtml(ma) + '</div>' + (mesaTeste(ma) ? etiquetaTeste() : '') + (ma.vip ? '<span style="font-size:0.875rem; font-weight:normal;">' + brl(saldoMesaObj(ma)) + '</span>' : '<strong>' + brl(saldoMesaObj(ma)) + '</strong>') + '</div>' +
                             (ma.abertaEm ? '<small>Aberta em ' + esc(ma.abertaEm) + '</small>' : '') +
+                            (jaPagosCartao.length ? '<div style="font-size:0.75rem; background:#dcfce7; border:1px solid #16a34a; border-radius:0.4rem; padding:0.3rem 0.4rem; margin-top:0.3rem;">' +
+                                jaPagosCartao.map(function(p) { return '✔ ' + esc(p.nome) + ' pagou ' + brl(p.valor) + (p.forma ? ' (' + esc(p.forma) + ')' : '') + ' às ' + esc(soHora(p.hora)); }).join('<br>') + '</div>' : '') +
                             (comandaVencida(ma) ? '<div style="width:100%; box-sizing:border-box; text-align:center; font-size:1.4rem; line-height:1.1; letter-spacing:0.01em; padding:0.25rem 0; white-space:nowrap;">⚠️ ATENÇÃO +12h</div>' : '') +
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasAb + '</div>' +
                             '<div style="display:flex; gap:0.4rem; flex-wrap:wrap;"><button data-id="' + esc(ma.id) + '" onclick="event.stopPropagation(); selecionarMesa(this.getAttribute(\'data-id\'))" style="background:#fff; border:2px solid #000; flex:1;">➕ Incluir produtos</button>' +
