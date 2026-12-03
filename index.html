@@ -102,6 +102,12 @@
                 rod.style.cssText = 'position:absolute; right:16px; bottom:12px; text-align:right; pointer-events:none; font-family:\'Helvetica Neue\',Arial,sans-serif; font-weight:800; text-transform:uppercase; color:#b91c1c; font-size:2.4rem; line-height:1.2; letter-spacing:2px; z-index:2;';
                 rod.innerHTML = 'Lugar Comum<br>Bar';
                 overlay.appendChild(rod);
+                // código deste aparelho: pra liberar o login automático, anote junto de um apelido
+                // (ex.: "Computador XXXX") na aba Key, coluna K, a partir da linha 3, da planilha principal.
+                var cod = document.createElement('div');
+                cod.style.cssText = 'position:absolute; left:10px; bottom:8px; font-family:monospace; font-size:0.7rem; color:#bbb; pointer-events:none; z-index:2;';
+                cod.textContent = 'ID: ' + DEV;
+                overlay.appendChild(cod);
             }
             // figura fixa, atrás do rodapé, nas duas telas brancas do gate (pontos e login).
             function mostrarFiguraErro_(overlay) {
