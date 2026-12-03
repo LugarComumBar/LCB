@@ -465,6 +465,23 @@
             return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
         function brl(v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+        // pagamento dividido entre formas (ex.: "Dividido: PIX R$ 160,00 + Crédito R$ 104,00", gravado ao fechar
+        // a comanda): devolve cada parte separada (forma + valor), ou null se não for um texto de divisão. Usado
+        // pra somar cada parte na forma real dela (não tudo junto numa linha "Dividido" só).
+        function splitForma_(s) {
+            var m = /^Dividido:\s*(.+)$/i.exec(String(s || ''));
+            if (!m) return null;
+            var partes = m[1].split(' + '), out = [];
+            for (var i = 0; i < partes.length; i++) {
+                var pm = /^(.+?)\s+R\$\s*([\d.,]+)\s*$/.exec(partes[i].trim());
+                if (pm) out.push({ forma: pm[1].trim(), valor: parseFloat(pm[2].replace(/\./g, '').replace(',', '.')) || 0 });
+            }
+            return out.length ? out : null;
+        }
+        function formasExpandidas_(forma, valor) {
+            var sp = splitForma_(forma);
+            return sp || [{ forma: String(forma || ''), valor: Number(valor) || 0 }];
+        }
         // observação do pedido (ex.: sem cebola): texto curto, sem quebra de linha
         function limparObs(v) {
             return String(v === undefined || v === null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').replace(/^[=+\-@\s]+/, '').trim().substring(0, 60);
@@ -2202,7 +2219,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-N';
+        var VERSAO_SITE = '03/12-O';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3196,11 +3213,34 @@
                     '<label style="display:block; margin-top:0.4rem;"><input type="checkbox" id="fech-descartar" checked style="width:auto; display:inline-block; margin-right:0.4rem;"> <b>Só fechar (some na hora, sem registro e sem precisar de Finalizar dia)</b></label></div>';
             }
             if (m.itens.length > 0) {
-                botoes += '<div style="font-size:0.85rem; margin:0.75rem 0 0.25rem;"><b>Forma de pagamento:</b> <span id="fech-forma-hint" style="color:#b91c1c;">' + (pagtoDesabilitado ? '(coberto pelo crédito/desconto)' : ((f.forma || (f.livre && String(f.livre).trim())) ? '' : (teste ? '(opcional)' : '(escolha uma)'))) + '</span></div><div id="fech-formas-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">' +
-                    FORMAS_PAGAMENTO.concat(teste ? ['Teste'] : []).map(function(fp) {
-                        var sel = f.forma === fp;
-                        return '<button type="button" data-forma="' + esc(fp) + '"' + (pagtoDesabilitado ? ' disabled' : '') + ' onclick="escolherForma(this.getAttribute(\'data-forma\'))" style="border:2px solid #000; padding:0.6rem; font-weight:bold; opacity:' + (pagtoDesabilitado ? '0.5' : '1') + '; background:' + (pagtoDesabilitado ? '#e5e7eb' : (sel ? '#4ade80' : '#fff')) + ';">' + (sel ? '✔ ' : '') + esc(fp) + '</button>';
-                    }).join('') + '</div>';
+                botoes += '<div style="font-size:0.85rem; margin:0.75rem 0 0.25rem;"><b>Forma de pagamento:</b> <span id="fech-forma-hint" style="color:#b91c1c;">' + (pagtoDesabilitado ? '(coberto pelo crédito/desconto)' : ((f.forma || f.divisao || (f.livre && String(f.livre).trim())) ? '' : (teste ? '(opcional)' : '(escolha uma)'))) + '</span></div>';
+                if (!f.divisao) {
+                    botoes += '<div id="fech-formas-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">' +
+                        FORMAS_PAGAMENTO.concat(teste ? ['Teste'] : []).map(function(fp) {
+                            var sel = f.forma === fp;
+                            return '<button type="button" data-forma="' + esc(fp) + '"' + (pagtoDesabilitado ? ' disabled' : '') + ' onclick="escolherForma(this.getAttribute(\'data-forma\'))" style="border:2px solid #000; padding:0.6rem; font-weight:bold; opacity:' + (pagtoDesabilitado ? '0.5' : '1') + '; background:' + (pagtoDesabilitado ? '#e5e7eb' : (sel ? '#4ade80' : '#fff')) + ';">' + (sel ? '✔ ' : '') + esc(fp) + '</button>';
+                        }).join('') + '</div>';
+                }
+                if (!teste && !pagtoDesabilitado) {
+                    var somaDivAtual = (f.divisao || []).reduce(function(a, dv) { return a + (Number(dv.valor) || 0); }, 0);
+                    var bateDiv = Math.abs(somaDivAtual - aCobrarAtivo) <= 0.004;
+                    botoes += '<div style="margin-top:0.4rem;"><button type="button" onclick="alternarDivisaoFormas()" style="background:#fff; border:2px solid #000; width:100%; padding:0.4rem; font-size:0.78rem;">' + (f.divisao ? '✖ Cancelar divisão entre formas' : '➗ Dividir pagamento entre formas (ex.: parte PIX, parte Crédito)') + '</button></div>';
+                    if (f.divisao) {
+                        botoes += '<div id="divisao-linhas" style="margin-top:0.4rem;">' +
+                            f.divisao.map(function(dv, i) {
+                                return '<div style="display:flex; gap:0.3rem; margin-bottom:0.3rem;">' +
+                                    '<select onchange="divisaoFormaAlterar(' + i + ', this.value)" style="flex:1;"><option value="">Escolha</option>' +
+                                        FORMAS_PAGAMENTO.map(function(fp) { return '<option value="' + esc(fp) + '"' + (dv.forma === fp ? ' selected' : '') + '>' + esc(fp) + '</option>'; }).join('') +
+                                    '</select>' +
+                                    '<input type="text" inputmode="decimal" autocomplete="off" placeholder="Valor" value="' + esc(dv.valor || '') + '" oninput="divisaoValorAlterar(' + i + ', this.value)" style="width:6rem;">' +
+                                    (f.divisao.length > 2 ? '<button type="button" onclick="divisaoRemoverLinha(' + i + ')" style="background:#7f1d1d; color:#fff; border:2px solid #000; padding:0 0.5rem;">🗑️</button>' : '') +
+                                '</div>';
+                            }).join('') +
+                            (f.divisao.length < 4 ? '<button type="button" onclick="divisaoAdicionarLinha()" style="background:#fff; border:2px solid #000; width:100%; padding:0.3rem; font-size:0.78rem;">+ Adicionar forma</button>' : '') +
+                            '<div id="divisao-soma" style="font-size:0.75rem; margin-top:0.3rem;">Soma: <b>' + brl(somaDivAtual) + '</b> de ' + brl(aCobrarAtivo) + (bateDiv ? ' ✅' : ' <span style="color:#b91c1c;">(não bate!)</span>') + '</div>' +
+                        '</div>';
+                    }
+                }
             }
             // só ADMIN (e supreme): campo livre para registrar outra forma ou decisão (ex.: "saiu sem pagar"); preenchido, libera o fechamento sem escolher débito/crédito/PIX/dinheiro
             if (m.itens.length > 0 && !teste && estado.usuario && estado.usuario.admin) {
@@ -3258,6 +3298,29 @@
             if (sp && /escolha uma|^$/.test(sp.textContent)) sp.textContent = String(v).trim() ? '' : '(escolha uma)';
         }
         function escolherForma(fp) { if (estado.fechamento) { estado.fechamento.forma = fp; desenharFechamento(); } }
+        // ---- pagamento dividido entre formas (ex.: parte PIX, parte Crédito), ao fechar 1 comanda ----
+        function alternarDivisaoFormas() {
+            var f = estado.fechamento; if (!f) return;
+            if (f.divisao) { f.divisao = null; }
+            else { f.divisao = [{ forma: '', valor: '' }, { forma: '', valor: '' }]; f.forma = ''; f.livre = ''; }
+            desenharFechamento();
+        }
+        function divisaoFormaAlterar(i, v) { var f = estado.fechamento; if (f && f.divisao && f.divisao[i]) { f.divisao[i].forma = v; desenharFechamento(); } }
+        function divisaoAdicionarLinha() { var f = estado.fechamento; if (f && f.divisao && f.divisao.length < 4) { f.divisao.push({ forma: '', valor: '' }); desenharFechamento(); } }
+        function divisaoRemoverLinha(i) { var f = estado.fechamento; if (f && f.divisao && f.divisao.length > 2) { f.divisao.splice(i, 1); desenharFechamento(); } }
+        function divisaoValorAlterar(i, v) {
+            var f = estado.fechamento; if (!f || !f.divisao || !f.divisao[i]) return;
+            f.divisao[i].valor = String(v || '').replace(',', '.');
+            var m = acharMesa(f.id); if (!m) return;
+            var ajuste = 0;
+            if (f.tipoAjuste === 'desconto') ajuste += valorDescontoCalc_(totalMesaObj(m), f.desconto);
+            if (f.usarCredito) ajuste += Math.max(0, Number(f.creditoUsar) || 0);
+            ajuste = Math.min(ajuste, saldoMesaObj(m));
+            var alvo = saldoMesaObj(m) - ajuste;
+            var soma = f.divisao.reduce(function(a, dv) { return a + (Number(dv.valor) || 0); }, 0);
+            var elS = document.getElementById('divisao-soma');
+            if (elS) elS.innerHTML = 'Soma: <b>' + brl(soma) + '</b> de ' + brl(alvo) + (Math.abs(soma - alvo) <= 0.004 ? ' ✅' : ' <span style="color:#b91c1c;">(não bate!)</span>');
+        }
         // ---- só Queen: apagar comandas (cuidado: não dá para desfazer) ----
         function apagarFinalizada(k) {
             var c = acharFinalizada(k); if (!c) return;
@@ -3462,8 +3525,21 @@
                     return;
                 }
             }
-            if (precisaForma && !f.forma && !livre) { alert('Selecione a forma de pagamento: Débito, Crédito, PIX ou Dinheiro.'); return; }
-            var forma = precisaForma ? (livre || f.forma) : '';
+            // pagamento dividido entre formas (ex.: parte PIX, parte Crédito): vira um texto "Dividido: ..." que o
+            // Codigo.gs sabe quebrar de volta em cada forma real na hora de somar Pix/Débito/Crédito/Dinheiro do dia.
+            var divisaoTxt = '';
+            if (!teste && f.divisao) {
+                var linhasDiv = f.divisao.filter(function(dv) { return dv.forma && Number(dv.valor) > 0; });
+                if (linhasDiv.length >= 2) {
+                    var somaDivFinal = linhasDiv.reduce(function(a, dv) { return a + Number(dv.valor); }, 0);
+                    if (Math.abs(somaDivFinal - aCobrarFech) > 0.009) { alert('A soma da divisão (' + brl(somaDivFinal) + ') não bate com o valor a cobrar (' + brl(aCobrarFech) + ').'); return; }
+                    divisaoTxt = 'Dividido: ' + linhasDiv.map(function(dv) { return dv.forma + ' ' + brl(Number(dv.valor)); }).join(' + ');
+                } else if (linhasDiv.length === 1 || f.divisao.some(function(dv) { return dv.forma || dv.valor; })) {
+                    alert('Preencha pelo menos 2 formas com valor na divisão, ou cancele a divisão.'); return;
+                }
+            }
+            if (precisaForma && !divisaoTxt && !f.forma && !livre) { alert('Selecione a forma de pagamento: Débito, Crédito, PIX ou Dinheiro.'); return; }
+            var forma = precisaForma ? (divisaoTxt || livre || f.forma) : '';
             if (teste) forma = 'Teste'; // comanda de teste: sempre registrada como TESTE
             fecharJanelaFechamento();
             estado.fechamento = null;
@@ -4531,7 +4607,7 @@
                 } else if (estado.abaAtiva === 'finalizadas') {
                     var finHtml = '', totalFin = 0, porForma = {}, descontosFin = [], totalDescontosFin = 0;
                     estado.finalizadas.forEach(function(f) {
-                        if (f.forma === 'Teste') { /* teste: não entra nos totais */ } else { totalFin += f.total; var nf = f.forma || 'Sem forma'; porForma[nf] = (porForma[nf] || 0) + f.total; }
+                        if (f.forma === 'Teste') { /* teste: não entra nos totais */ } else { totalFin += f.total; formasExpandidas_(f.forma, f.total).forEach(function(pf) { var nf = pf.forma || 'Sem forma'; porForma[nf] = (porForma[nf] || 0) + pf.valor; }); }
                         if (f.descontoAplicado > 0 && f.forma !== 'Teste') { descontosFin.push(f); totalDescontosFin += f.descontoAplicado; }
                         var linhasF = f.itens.map(function(it) {
                             var obsLimpo = obsSemMarcaTeste(it.obs);
