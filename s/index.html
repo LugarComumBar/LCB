@@ -1988,7 +1988,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-A';
+        var VERSAO_SITE = '03/12-B';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3393,12 +3393,41 @@
         // mas só de referência/visual (não existe item pra fechar de verdade: a divisão aqui é por cabeça, não por item).
         function divisaoAbrirPagamentoPessoa(idx) { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = idx; estado.divisao.formaDiv = ''; estado.divisao.livreDiv = ''; desenharDivisao(); } }
         function divisaoCancelarPagamentoPessoa() { if (estado.divisao) { estado.divisao.fechandoIdxPessoa = null; desenharDivisao(); } }
-        // valor da parte de 1 pessoa na divisão "por pessoas" — mesma conta usada em desenharDivisao (última pessoa leva a sobra do arredondamento)
-        function divisaoValorParte_(m, d, idx) {
-            var total = totalMesaObj(m), n = Number(d.npessoas) || 0;
-            var cada = n > 0 ? Math.floor(total * 100 / n) / 100 : 0;
-            var sobra = n > 0 ? Math.round((total - cada * n) * 100) / 100 : 0;
-            return cada + (idx === n - 1 ? sobra : 0);
+        // Calcula o valor de cada pessoa na divisão "por pessoas": quem já pagou mantém o valor REAL que pagou
+        // (não recalcula, senão itens lançados depois mexeriam na parte de quem já foi embora); o que falta cobrar
+        // (saldoMesaObj, que já desconta quem já pagou) é dividido em partes iguais só entre quem ainda não pagou.
+        function divisaoCalcPessoas_(m, d) {
+            var n = Number(d.npessoas) || 0;
+            if (n > 0) ajustarPessoasNomes_(d, n);
+            var idDivP = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            var pagosListaP = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idDivP]) || [];
+            function achaValorPago(pd, idxP) {
+                var nomeAlvo = (pd.nome || ('Pessoa ' + (idxP + 1))).trim();
+                for (var k = pagosListaP.length - 1; k >= 0; k--) {
+                    var pE = pagosListaP[k];
+                    if (pE.tipo === 'pessoa' && pE.nome === nomeAlvo && pE.forma === pd.forma) return Number(pE.valor) || 0;
+                }
+                return null;
+            }
+            var totalFallback = totalMesaObj(m);
+            var fatiaFallback = n > 0 ? Math.floor(totalFallback * 100 / n) / 100 : 0;
+            var valores = [], idxsAbertos = [], qtdPagas = 0;
+            for (var ip = 0; ip < n; ip++) {
+                var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', forma: '' };
+                if (pd.forma) {
+                    qtdPagas++;
+                    var vj = achaValorPago(pd, ip);
+                    valores[ip] = vj != null ? vj : fatiaFallback;
+                } else {
+                    idxsAbertos.push(ip);
+                }
+            }
+            var saldoAberto = Math.max(0, saldoMesaObj(m));
+            var nAbertas = idxsAbertos.length;
+            var cadaAberta = nAbertas > 0 ? Math.floor(saldoAberto * 100 / nAbertas) / 100 : 0;
+            var sobraAberta = nAbertas > 0 ? Math.round((saldoAberto - cadaAberta * nAbertas) * 100) / 100 : 0;
+            idxsAbertos.forEach(function(idxA, pos) { valores[idxA] = cadaAberta + (pos === nAbertas - 1 ? sobraAberta : 0); });
+            return { n: n, qtdPagas: qtdPagas, valores: valores, saldoAberto: saldoAberto };
         }
         function confirmarPagamentoPessoa(idx) {
             var d = estado.divisao, m = d && acharMesa(d.id);
@@ -3407,7 +3436,7 @@
             if (!d.formaDiv && !livre) { alert('Escolha a forma de pagamento.'); return; }
             var formaSel = d.formaDiv;
             var forma = livre || formaSel;
-            var valorP = divisaoValorParte_(m, d, idx);
+            var valorP = divisaoCalcPessoas_(m, d).valores[idx];
             var nomeP = (d.pessoasNomes[idx].nome || ('Pessoa ' + (idx + 1))).trim();
             var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
             d.pessoasNomes[idx].forma = forma;
@@ -3437,7 +3466,7 @@
             if (!d || !m || !d.pessoasNomes || !d.pessoasNomes[idx]) return;
             var pd = d.pessoasNomes[idx];
             if (!pd.forma) return;
-            var valorP = divisaoValorParte_(m, d, idx);
+            var valorP = divisaoCalcPessoas_(m, d).valores[idx];
             var nomeP = (pd.nome || ('Pessoa ' + (idx + 1))).trim();
             var formaAntiga = pd.forma;
             var idChamada = String(m.pessoa ? m.id : (m.idExibicao || m.id));
@@ -3520,14 +3549,12 @@
                         '<button type="button" onclick="escolherModoDivisao(\'pessoas\')" style="background:#fff; border:2px solid #000; padding:0.75rem; font-weight:bold; text-align:left;">👥 Por pessoas<br><small style="font-weight:normal;">Dividir o total em partes iguais</small></button>' +
                     '</div>';
             } else if (d.modo === 'pessoas') {
-                var total = totalMesaObj(m), n = Number(d.npessoas) || 0, cada = n > 0 ? Math.floor(total * 100 / n) / 100 : 0, sobra = n > 0 ? Math.round((total - cada * n) * 100) / 100 : 0;
-                if (n > 0) ajustarPessoasNomes_(d, n);
-                var qtdPagas = 0, listaPessoas = '';
+                var calcP = divisaoCalcPessoas_(m, d), n = calcP.n;
+                var qtdPagas = calcP.qtdPagas, listaPessoas = '';
                 for (var ip = 0; ip < n; ip++) {
                     var pd = (d.pessoasNomes && d.pessoasNomes[ip]) || { nome: '', forma: '' };
-                    var valorP = cada + (ip === n - 1 ? sobra : 0);
+                    var valorP = calcP.valores[ip];
                     var souEuP = d.fechandoIdxPessoa === ip;
-                    if (pd.forma) qtdPagas++;
                     var pagamentoP = '';
                     if (souEuP) {
                         pagamentoP = '<div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-top:0.5rem;">' +
@@ -3548,7 +3575,7 @@
                             (souEuP ? pagamentoP : '<button type="button" onclick="divisaoAbrirPagamentoPessoa(' + ip + ')" style="background:#fff; border:2px solid #000; width:100%; margin-top:0.4rem;">💳 Fechar parte de ' + (esc(pd.nome) || ('Pessoa ' + (ip + 1))) + '</button>')) +
                     '</div>';
                 }
-                var saldoPessoas = saldoMesaObj(m);
+                var saldoPessoas = calcP.saldoAberto;
                 corpo = '<label style="font-size:0.85rem;">Número de pessoas</label>' +
                     '<input type="number" inputmode="numeric" data-foco="npessoas" min="1" max="30" value="' + esc(d.npessoas) + '" placeholder="Ex.: 2" oninput="divisaoNpessoas(this.value)" style="width:100%; margin:0.25rem 0 0.75rem;">' +
                     (n > 0 ? (listaPessoas + '<p style="font-size:0.8rem; margin-top:0.5rem;">' + qtdPagas + ' de ' + n + ' já pagaram.' + (qtdPagas > 0 ? ' Falta cobrar: <b>' + brl(saldoPessoas) + '</b>.' : '') + '</p>') : '<p style="color:#991b1b; font-size:0.85rem;">Digite o número de pessoas</p>') +
