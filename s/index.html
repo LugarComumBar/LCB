@@ -881,22 +881,39 @@
                             estado.pendentes.forEach(function(pd) { data.pedidos.push(pd.pedido); });
                             data.pedidos = aplicarFechando(data.pedidos);
                             estado.pedidosGlobais = data.pedidos;
-                            // mudanças de status feitas aqui: ficam na tela até a planilha confirmar (e são reenviadas)
-                            for (var kk = 0; kk < data.pedidos.length; kk++) {
-                                var chv = chavePedido(data.pedidos, kk);
-                                var ov = estado.overrides[chv];
-                                if (!ov) continue;
-                                var pk = data.pedidos[kk];
+                            // mudanças de status feitas aqui: ficam na tela até a planilha confirmar (e são reenviadas).
+                            // Acha o pedido de cada override primeiro pela "linha" real da planilha (estável, não muda),
+                            // e só recorre à posição (mesa+produto+ordem) enquanto o pedido ainda nem tem linha (acabou
+                            // de ser lançado) — essa posição pode mudar de uma consulta pra outra quando há 2+ do mesmo
+                            // produto na mesma mesa, e só usá-la sempre era o que fazia "marcar como entregue" logo após
+                            // lançar, às vezes, perder o override e voltar pra PENDENTE/ENTREGAR.
+                            var chavesPorPosicao = null;
+                            Object.keys(estado.overrides).forEach(function(chvOv) {
+                                var ov = estado.overrides[chvOv];
+                                var pk = null;
+                                if (ov.linha) {
+                                    for (var ki = 0; ki < data.pedidos.length; ki++) {
+                                        if (data.pedidos[ki].status !== 'fechado' && data.pedidos[ki].linha === ov.linha) { pk = data.pedidos[ki]; break; }
+                                    }
+                                }
+                                if (!pk) {
+                                    if (!chavesPorPosicao) {
+                                        chavesPorPosicao = {};
+                                        for (var kj = 0; kj < data.pedidos.length; kj++) chavesPorPosicao[chavePedido(data.pedidos, kj)] = data.pedidos[kj];
+                                    }
+                                    pk = chavesPorPosicao[chvOv] || null;
+                                }
+                                if (!pk) return; // pedido ainda não apareceu na consulta (gravação pendente): mantém o override e tenta de novo na próxima
                                 if (pk.statusPreparo === ov.status) { if (!ov.ok) ov.ok = Date.now(); }
                                 // depois de confirmado, a mudança continua valendo por 25 s (protege contra respostas atrasadas)
                                 if ((ov.ok && Date.now() - ov.ok > 25000) || Date.now() - ov.t > 600000) {
-                                    delete estado.overrides[chv];
+                                    delete estado.overrides[chvOv];
                                 } else {
                                     pk.statusPreparo = ov.status;
                                     if (pk.linha) ov.linha = pk.linha;
-                                    if (!ov.ok && !ov.enviando && Date.now() - ov.ult > 6000) enviarStatus(chv);
+                                    if (!ov.ok && !ov.enviando && Date.now() - ov.ult > 6000) enviarStatus(chvOv);
                                 }
-                            }
+                            });
                             detectarSons(data.pedidos);
                             // nada mudou desde a última consulta? não refaz a tela (poupa o iPad e evita piscar)
                             var sigNova = JSON.stringify([data.pedidos, CARDAPIO, data.frequentes, data.clientes, data.telefones, data.usuario, estado.versao,
@@ -1988,7 +2005,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-B';
+        var VERSAO_SITE = '03/12-C';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
