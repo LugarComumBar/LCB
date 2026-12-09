@@ -179,7 +179,7 @@ var POR_COD = {}; PRODUTOS.forEach(function (p) { POR_COD[p.cod] = p; });
 var CARTOES_DEMO = ['04A1B2C3D4E501', '04A1B2C3D4E502', '04A1B2C3D4E503', '04A1B2C3D4E504', '04A1B2C3D4E505', '04A1B2C3D4E506'];
 
 // ===================== ESTADO (só neste aparelho) =====================
-var CHAVE_LS = 'lcb_demo_nfc_v3';
+var CHAVE_LS = 'lcb_demo_nfc_v4';
 var E = carregar();
 function novoEstado() { return { comandas: [], finalizadas: [], cartoes: {}, prox: 1, seqItem: 1, ativa: null, aba: 'caixa' }; }
 function carregar() { try { var v = JSON.parse(localStorage.getItem(CHAVE_LS) || 'null'); if (v && v.comandas) return v; } catch (e) {} return novoEstado(); }
@@ -239,22 +239,50 @@ var TOTAL_CARTOES = 200; // total de comandas/cartões do bar
 function pad3(n) { return ('00' + n).slice(-3); }
 function codCartao(n) { return 'LCB' + pad3(n); }
 function comandaPorNum(num) { for (var i = 0; i < E.comandas.length; i++) if (E.comandas[i].num === num) return E.comandas[i]; return null; }
+// rótulo da comanda: 1º uso "003", depois de finalizada e reaberta "003.1", "003.2"...
+function rotuloNum(num) { var u = (E.usos || {})[num] || 0; return num + (u ? '.' + u : ''); }
+function rotulo(c) { return c.rot || c.num; }
 function lerCartaoComanda(n) {
   var num = pad3(n), c = comandaPorNum(num);
-  if (c) { bip(true); toast('🏷️ Comanda ' + c.num + ' — ' + c.nome); abrirJanela(c.id); return; }
-  bip(true);
-  abrirModal('<h2 style="color:#facc15;">🏷️ Cartão ' + num + '</h2><p style="color:#fff; margin-bottom:0.6rem; font-size:0.9rem;">Comanda ' + num + ' está livre. Abrir para um cliente novo:</p>' +
-    '<div class="form-grupo"><input id="m-nome" placeholder="Nome do cliente (opcional)" autocomplete="off"><button class="btn-lancar" id="m-ok">Abrir comanda ' + num + '</button></div>' +
+  if (c) { bip(true); toast('🏷️ Comanda ' + rotulo(c) + ' — ' + c.nome); abrirJanela(c.id); return; }
+  bip(true); janelaNovaComanda(num);
+}
+// janela de abrir comanda: Nome (obrigatório) e Telefone (opcional); num = número já lido no cartão (ou vazio = digitar)
+function janelaNovaComanda(numFixo) {
+  abrirModal('<h2 style="color:#facc15; margin-bottom:0.2rem;">Abrir comanda</h2>' +
+    '<div id="m-rot" style="background:#facc15; border:2px solid #000; border-radius:0.6rem; text-align:center; font-size:1.7rem; font-weight:900; padding:0.4rem; margin:0.5rem 0 0.8rem;">' + (numFixo ? 'Comanda ' + rotuloNum(numFixo) : 'Comanda ___') + '</div>' +
+    '<div class="form-grupo">' +
+      (numFixo ? '' : '<label style="font-size:0.75rem; font-weight:bold;">Número do cartão (1 a ' + TOTAL_CARTOES + ')</label><input id="m-num" type="tel" inputmode="numeric" maxlength="3" placeholder="Ex.: 3" autocomplete="off">') +
+      '<label style="font-size:0.75rem; font-weight:bold;">Nome do cliente <span style="color:#fff;">(obrigatório)</span></label><input id="m-nome" maxlength="40" autocomplete="off" placeholder="Nome">' +
+      '<label style="font-size:0.75rem; font-weight:bold;">Telefone <span style="color:#fff;">(opcional, com DDD)</span></label><input id="m-tel" type="tel" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="Ex.: 11999998888">' +
+      '<div id="m-erro" style="display:none; background:#fff; color:#b91c1c; border:2px solid #b91c1c; border-radius:0.4rem; padding:0.3rem 0.5rem; font-weight:bold; font-size:0.85rem;"></div>' +
+      '<button class="btn-lancar" id="m-ok">Abrir comanda</button></div>' +
     '<button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
-  var nome = document.getElementById('m-nome'); setTimeout(function () { nome.focus(); }, 50);
-  function ok() { var c2 = abrirComanda(nome.value.trim() || 'Cliente', num); fecharModal(); toast('Comanda ' + c2.num + ' aberta'); abrirJanela(c2.id); }
+  var nome = document.getElementById('m-nome'), tel = document.getElementById('m-tel'), nu = document.getElementById('m-num'), rot = document.getElementById('m-rot'), erro = document.getElementById('m-erro');
+  function numAtual() { if (numFixo) return numFixo; var v = parseInt(String(nu.value).replace(/\D/g, ''), 10); return v ? pad3(v) : ''; }
+  function mostraErro(t, campo) { erro.textContent = t; erro.style.display = 'block'; bip(false); if (campo) { campo.style.borderColor = '#b91c1c'; campo.focus(); } }
+  if (nu) nu.oninput = function () { var v = numAtual(); rot.textContent = v ? 'Comanda ' + rotuloNum(v) : 'Comanda ___'; };
+  nome.oninput = tel.oninput = function () { erro.style.display = 'none'; this.style.borderColor = '#000'; };
+  setTimeout(function () { (nu || nome).focus(); }, 50);
+  function ok() {
+    var num = numAtual(), v = +num;
+    if (!num || v < 1 || v > TOTAL_CARTOES) { mostraErro('Digite o número do cartão (1 a ' + TOTAL_CARTOES + ').', nu); return; }
+    if (comandaPorNum(num)) { mostraErro('A comanda ' + num + ' já está aberta.', nu); return; }
+    var nm = nome.value.replace(/\s+/g, ' ').trim();
+    if (!nm) { mostraErro('O nome do cliente é obrigatório.', nome); return; }
+    var tl = tel.value.replace(/\D/g, '');
+    if (tl && tl.length < 10) { mostraErro('Telefone incompleto: use DDD + número, ou deixe em branco.', tel); return; }
+    var c2 = abrirComanda(nm, num, tl); fecharModal(); toast('Comanda ' + rotulo(c2) + ' aberta'); abrirJanela(c2.id);
+  }
   document.getElementById('m-ok').onclick = ok;
-  nome.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
+  if (nu) nu.onkeydown = function (e) { if (e.keyCode === 13) nome.focus(); };
+  nome.onkeydown = function (e) { if (e.keyCode === 13) tel.focus(); };
+  tel.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
   document.getElementById('m-cancel').onclick = fecharModal;
 }
-function abrirComanda(nome, num) {
+function abrirComanda(nome, num, tel) {
   if (!num) { var n = 1; while (n < TOTAL_CARTOES && comandaPorNum(pad3(n))) n++; num = pad3(n); }
-  var c = { id: Date.now(), num: num, nome: nome, aberta: Date.now(), itens: [] };
+  var c = { id: Date.now(), num: num, rot: rotuloNum(num), nome: nome, tel: tel || '', aberta: Date.now(), itens: [] };
   E.comandas.unshift(c); E.ativa = c.id; salvar(); return c;
 }
 function lancarProduto(p, qtd, origem, obs) {
@@ -262,7 +290,7 @@ function lancarProduto(p, qtd, origem, obs) {
   if (!c) { bip(false); toast('Passe o cartão NFC (ou escolha uma comanda) antes do produto'); render(); return; }
   c.itens.unshift({ id: E.seqItem++, pid: p.id, nome: p.nome, preco: p.preco, setor: p.setor, qtd: qtd, obs: obs || '', hora: Date.now(), status: 'pendente' });
   E.comandas.splice(E.comandas.indexOf(c), 1); E.comandas.unshift(c); // comanda com pedido novo sobe pro topo
-  salvar(); bip(true); toast('➕ ' + qtd + 'x ' + p.nome + ' → comanda ' + c.num + (origem ? ' (' + origem + ')' : ''));
+  salvar(); bip(true); toast('➕ ' + qtd + 'x ' + p.nome + ' → comanda ' + rotulo(c) + (origem ? ' (' + origem + ')' : ''));
   if (!JANELA && origem !== 'manual') { abrirJanela(c.id); return; } // produto lido sem janela aberta: abre a janela da comanda ativa
   render();
 }
@@ -361,8 +389,8 @@ var JANELA = null, FECH = null, BUSCA = '';
 function cartaoComanda(c) {
   var tot = totalDe(c), pend = c.itens.some(function (i) { return i.status !== 'entregue'; }), uid = cartaoDaComanda(c.id);
   return '<div class="mesa-card' + (pend ? ' pendente' : '') + (E.ativa === c.id ? ' selecionada' : '') + '" data-com="' + c.id + '">' +
-    '<div style="display:flex; justify-content:space-between; align-items:center;"><span class="num">' + c.num + '</span><span class="badge">' + '🏷️ ' + codCartao(+c.num) + (uid ? ' · NFC' : '') + '</span></div>' +
-    '<div style="font-weight:bold;">' + esc(c.nome) + '</div>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center;"><span class="num">' + rotulo(c) + '</span><span class="badge">' + '🏷️ ' + codCartao(+c.num) + (uid ? ' · NFC' : '') + '</span></div>' +
+    '<div style="font-weight:bold;">' + esc(c.nome) + (c.tel ? ' <small style="font-weight:normal;">📞 ' + esc(c.tel) + '</small>' : '') + '</div>' +
     '<div style="display:flex; justify-content:space-between; font-size:0.85rem;"><span>' + c.itens.length + ' itens · desde ' + hora(c.aberta) + '</span><strong style="white-space:nowrap;">' + brl(tot) + '</strong></div>' +
     '<div class="btn-branco" style="text-align:center; padding:0.35rem; border-radius:0.4rem; font-weight:bold; font-size:0.8rem;">➕ Incluir produtos</div></div>';
 }
@@ -393,7 +421,7 @@ function htmlPainel(c, naJanela) {
   }).join('') : '<p style="text-align:center; padding:1rem; font-weight:bold;">Nenhum item lançado.</p>';
   return '<div class="painel-lateral"' + (naJanela ? ' style="max-height:88vh; overflow-y:auto; border:3px solid #facc15;"' : '') + '>' +
     '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #991b1b; padding-bottom:0.75rem; margin-bottom:1rem;">' +
-      '<h3>Comanda ' + c.num + ' - ' + esc(c.nome) + '</h3><div style="display:flex;">' +
+      '<h3>Comanda ' + rotulo(c) + ' - ' + esc(c.nome) + (c.tel ? '<br><small style="font-weight:normal;">📞 ' + esc(c.tel) + '</small>' : '') + '</h3><div style="display:flex;">' +
       '<button id="pn-imp" title="Imprimir conferência" style="background:#fff; border:2px solid #000; padding:0.25rem 0.5rem; margin-left:0.3rem;">🖨️</button>' +
       '<button id="pn-fechar" style="background:#f87171; border:2px solid #000; padding:0.25rem 0.5rem; margin-left:0.3rem;">Fechar Conta</button>' +
       (naJanela ? '<button id="pn-x" title="Fechar janela" style="background:#fff; border:2px solid #000; padding:0.25rem 0.6rem; margin-left:0.3rem;">✖</button>' : '') + '</div></div>' +
@@ -405,7 +433,7 @@ function htmlPainel(c, naJanela) {
       '<div><label style="font-size:0.65rem; font-weight:bold;">Qtd Solicitada:</label><input type="number" id="input-qtd" value="1" min="1" style="text-align:center;"></div>' +
       '<div><label style="font-size:0.65rem; font-weight:bold;">Observação (ex.: sem cebola, sem gelo, sem álcool):</label><input type="text" id="input-obs" maxlength="60" placeholder="Opcional"></div>' +
       '<button class="btn-lancar" id="pn-lancar">Lançar Pedido</button>' +
-      '<div style="text-align:center; color:#facc15; font-weight:bold;">Comanda ' + c.num + ' - ' + esc(c.nome) + '</div></div>' +
+      '<div style="text-align:center; color:#facc15; font-weight:bold;">Comanda ' + rotulo(c) + ' - ' + esc(c.nome) + '</div></div>' +
     '<div class="lista-itens" style="max-height:' + (naJanela ? 'none' : '24rem') + '; overflow-y:auto;">' + lista + '</div></div>';
 }
 function ligarPainel(c) {
@@ -453,7 +481,7 @@ function desenharFechamento() {
   var linhas = c.itens.map(function (it) { return '<div style="display:flex; justify-content:space-between; font-size:0.85rem;"><span>' + it.qtd + 'x ' + esc(it.nome) + '</span><span style="white-space:nowrap; margin-left:0.5rem;">' + brl(it.qtd * it.preco) + '</span></div>'; }).join('') || '<div style="font-size:0.85rem;">Sem itens lançados.</div>';
   var pend = c.itens.filter(function (i) { return i.status !== 'entregue'; }).length;
   abrirModal('<div style="background:#fff; border-radius:0.75rem; padding:1rem; max-height:85vh; overflow-y:auto;">' +
-    '<h3 style="margin-bottom:0.6rem;">Fechar Conta — Comanda ' + c.num + ' - ' + esc(c.nome) + '</h3>' +
+    '<h3 style="margin-bottom:0.6rem;">Fechar Conta — Comanda ' + rotulo(c) + ' - ' + esc(c.nome) + '</h3>' +
     '<div style="border:2px solid #000; border-radius:0.5rem; padding:0.5rem;">' + linhas + '</div>' +
     (pend ? '<div style="margin-top:0.5rem; font-size:0.8rem; color:#b91c1c; font-weight:bold;">⚠️ ' + pend + ' item(ns) ainda não entregue(s)</div>' : '') +
     '<div style="display:flex; justify-content:space-between; font-size:1.15rem; font-weight:900; margin-top:0.6rem;"><span>Total</span><span>' + brl(totalDe(c)) + '</span></div>' +
@@ -468,7 +496,8 @@ function desenharFechamento() {
   document.getElementById('f-ok').onclick = function () {
     if (c.itens.length && !FECH.forma) { toast('Escolha a forma de pagamento'); return; }
     var uid = cartaoDaComanda(c.id); if (uid) delete E.cartoes[uid];
-    E.finalizadas.unshift({ num: c.num, nome: c.nome, total: totalDe(c), itens: c.itens.length, pg: FECH.forma || '-', hora: Date.now() });
+    if (!E.usos) E.usos = {}; E.usos[c.num] = (E.usos[c.num] || 0) + 1; // comanda volta a ficar disponível; próxima vez será .1, .2...
+    E.finalizadas.unshift({ num: rotulo(c), nome: c.nome, total: totalDe(c), itens: c.itens.length, pg: FECH.forma || '-', hora: Date.now() });
     E.comandas = E.comandas.filter(function (x) { return x.id !== c.id; }); E.ativa = null; FECH = null; salvar(); fecharModal();
     toast('✅ Conta fechada · cartão liberado para outro cliente');
     if (JANELA) fecharJanela(); else render();
@@ -477,25 +506,13 @@ function desenharFechamento() {
 function telaCaixa() {
   var c = E.ativa ? acharComanda(E.ativa) : null;
   return htmlLeitor() + '<div class="grid-caixa"><div>' +
-    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;"><h2 style="color:#facc15; margin:0;">Comandas abertas</h2><button class="btn-lancar" style="width:auto;" id="b-nova">+ Nova comanda</button></div>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;"><h2 style="color:#facc15; margin:0;">Comandas abertas <small style="color:#fff; font-size:0.85rem;">· disponíveis: ' + (TOTAL_CARTOES - E.comandas.length) + ' de ' + TOTAL_CARTOES + '</small></h2><button class="btn-lancar" style="width:auto;" id="b-nova">+ Nova comanda</button></div>' +
     (E.comandas.length ? '<div class="grid-cartoes">' + E.comandas.map(cartaoComanda).join('') + '</div>' : '<div class="vazio">Nenhuma comanda aberta. Passe o cartão de um cliente para começar.</div>') +
     '</div>' + (c && !JANELA ? htmlPainel(c, false) : '<div class="painel-lateral" style="text-align:center; font-weight:bold; display:flex; align-items:center; justify-content:center; min-height:8rem;"><p>' + (JANELA ? '🪟 Comanda aberta na janela' : '👆 Passe o cartão do cliente ou clique em uma comanda para gerenciar.') + '</p></div>') + '</div>';
 }
 function ligarCaixa() {
   ligarLeitor();
-  document.getElementById('b-nova').onclick = function () {
-    abrirModal('<h2 style="color:#facc15;">Nova comanda</h2><div class="form-grupo"><label style="font-size:0.75rem; font-weight:bold;">Número do cartão/comanda</label><input id="m-num" type="tel" inputmode="numeric" maxlength="4" placeholder="Ex.: 12"><input id="m-nome" placeholder="Nome do cliente (opcional)"><button class="btn-lancar" id="m-ok">Abrir comanda</button></div><button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
-    var n = document.getElementById('m-nome'), nu = document.getElementById('m-num'); setTimeout(function () { nu.focus(); }, 50);
-    function ok() {
-      var v = parseInt(nu.value.replace(/\D/g, ''), 10);
-      if (v && (v < 1 || v > TOTAL_CARTOES)) { toast('Use um número de 1 a ' + TOTAL_CARTOES); return; }
-      if (v && comandaPorNum(pad3(v))) { toast('Comanda ' + pad3(v) + ' já está aberta'); return; }
-      var c = abrirComanda(n.value.trim() || 'Cliente', v ? pad3(v) : ''); fecharModal(); abrirJanela(c.id);
-    }
-    nu.onkeydown = function (e) { if (e.keyCode === 13) n.focus(); };
-    document.getElementById('m-ok').onclick = ok; n.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
-    document.getElementById('m-cancel').onclick = fecharModal;
-  };
+  document.getElementById('b-nova').onclick = function () { janelaNovaComanda(''); };
   ligarCards();
   var c = E.ativa ? acharComanda(E.ativa) : null;
   if (c && !JANELA) ligarPainel(c);
@@ -513,7 +530,7 @@ function telaKds(setor) {
     (lista.length ? '<div class="kds-grid">' + lista.map(function (x) {
       var prox = { pendente: 'Começar preparo', preparando: 'Marcar pronto', pronto: 'Entregue' }[x.it.status];
       return '<div class="kds-card ' + x.it.status + (x.it.status === 'pendente' ? ' piscando' : '') + '" data-kc="' + x.c.id + '" data-ki="' + x.it.id + '">' +
-        '<div style="display:flex; justify-content:space-between;"><span class="badge">Comanda ' + x.c.num + '</span><span class="badge">' + hora(x.it.hora) + '</span></div>' +
+        '<div style="display:flex; justify-content:space-between;"><span class="badge">Comanda ' + rotulo(x.c) + '</span><span class="badge">' + hora(x.it.hora) + '</span></div>' +
         '<div class="nome">' + x.it.qtd + 'x ' + esc(x.it.nome) + '</div><div style="font-size:0.85rem;">' + esc(x.c.nome) + '</div>' +
         '<div class="btn-branco" style="text-align:center; padding:0.4rem; border-radius:0.4rem; margin-top:0.5rem; border-color:' + cor + ';">' + prox + ' ›</div></div>';
     }).join('') + '</div>' : '<div class="vazio">Nada pendente no ' + (setor === 'BAR' ? 'bar' : 'cozinha') + '.</div>');
