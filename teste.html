@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teste Comanda QR</title>
+<meta name="claude:search" content="Página de demonstração de um sistema de comandas de bar, com o visual vermelho e amarelo do sistema. O cartão do cliente tem QR code e código de barras que abrem a comanda; códigos de barras dos produtos lançam os pedidos, que seguem para telas de cozinha e bar até o fechamento no caixa. Gera cartões numerados para imprimir. Também chamado de comanda eletrônica, simulador de PDV ou leitor de código.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#b91c1c">
+<style>
+/* VOICE: o próprio sistema do bar, em modo teste. IDEA: a tela de caixa real. PICTURE: comandas e leitor.
+   COLOUR and TYPE: vermelho/amarelo do Lugar Comum, system-ui. LAYOUT: igual ao sistema (abas, cartões, painel lateral). */
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+body { background: #dc2626; color: #000; min-height: 100vh; }
+header { background: #b91c1c; border-bottom: 2px solid #991b1b; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+header > * { margin: 0.25rem; }
+h1 { font-size: 1.5rem; font-weight: bold; color: #facc15; }
+h2 { font-size: 1.15rem; margin-bottom: 0.6rem; }
+.nav-buttons { display: flex; flex-wrap: wrap; background: #b91c1c; padding: 0.25rem; border-radius: 0.75rem; border: 2px solid #7f1d1d; align-items: center; }
+.nav-buttons > * { margin: 0.2rem; }
+button { cursor: pointer; border: none; font-weight: bold; font-size: 0.875rem; border-radius: 0.5rem; padding: 0.5rem 1rem; color: #000; min-height: 2.5rem; }
+.btn-tab { background: transparent; color: #1e1b4b; }
+.active-caixa { background: #facc15; } .active-cozinha { background: #f97316; } .active-bar { background: #38bdf8; }
+.active-abertas { background: #c4b5fd; } .active-finalizadas { background: #86efac; } .active-etiquetas { background: #fff; }
+@media(max-width: 480px) { .nav-buttons .btn-tab { font-size: 0.78rem; padding: 0.4rem 0.6rem; } }
+.faixa-demo { background: #6d28d9; color: #fff; text-align: center; font-weight: bold; font-size: 0.85rem; padding: 0.45rem 1rem; }
+main { padding: 1.25rem; }
+.sync-status { font-size: 0.75rem; font-weight: bold; background: #4ade80; padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid #000; }
+select, input { background: #fff; border: 2px solid #000; border-radius: 0.5rem; padding: 0.5rem; font-size: 16px; width: 100%; font-weight: bold; color: #000; }
+.btn-lancar { background: #facc15; width: 100%; border: 2px solid #000; }
+.btn-branco { background: #fff; border: 2px solid #000; }
+.btn-verde { background: #4ade80; border: 2px solid #000; }
+.btn-roxo { background: #c4b5fd; border: 2px solid #000; }
+.badge { padding: 0.125rem 0.5rem; border-radius: 0.25rem; font-size: 0.75rem; font-weight: bold; background: #fff; }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>
+  // página de teste só para usuário SUPREME: fica escondida até conferir o login do sistema (no preview do Claude não trava)
+  if (!/claude|anthropic/i.test(location.hostname) && location.protocol !== 'file:') document.documentElement.className += ' travado';
+</script>
+<style>html.travado body > *:not(#trava) { display: none !important; } #trava { display: none; } html.travado #trava { display: flex; }</style>
+</head>
+<body>
+<div id="trava" style="min-height:100vh; align-items:center; justify-content:center; padding:1.5rem; background:#dc2626;">
+  <div style="background:#b91c1c; border:3px solid #facc15; border-radius:1rem; padding:1.5rem; max-width:26rem; text-align:center; color:#fff;">
+    <div style="font-size:2rem; margin-bottom:0.5rem;">🔒</div>
+    <h2 style="color:#facc15; margin-bottom:0.6rem;">Página de teste</h2>
+    <p id="trava-msg" style="font-weight:bold;">Conferindo seu acesso…</p>
+  </div>
+</div>
+<header>
+  <h1>☭ Lugar Comum Bar <span style="font-size:0.9rem; color:#fff;">· TESTE</span></h1>
+  <div class="nav-buttons" id="nav">
+    <button class="btn-tab active-caixa" data-aba="caixa">🧮 Caixa / Comandas</button>
+    <button class="btn-tab" data-aba="cozinha">🍳 Cozinha</button>
+    <button class="btn-tab" data-aba="bar">🍻 Bar</button>
+    <button class="btn-tab" data-aba="abertas">📋 Abertas</button>
+    <button class="btn-tab" data-aba="finalizadas">✅ Finalizadas</button>
+    <button class="btn-tab" data-aba="etiquetas">🏷️ Cartões</button>
+    <span class="sync-status" style="background:#fff;">👤 DEMO</span>
+    <button class="btn-tab" id="btn-zerar" style="background:#fff;">♻️ Zerar teste</button>
+  </div>
+</header>
+<div class="faixa-demo">🧪 MODO DEMONSTRAÇÃO — nada aqui vai para a planilha, estoque ou fechamento do bar</div>
+
+<style>
+.leitor { background: #111827; color: #fff; border: 3px solid #facc15; border-radius: 1rem; padding: 1rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; }
+.leitor > * { margin: 0.3rem; }
+.leitor-onda { width: 3.2rem; height: 3.2rem; border-radius: 50%; background: #facc15; color: #000; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; flex: none; }
+.leitor.lendo .leitor-onda { animation: pulso 0.6s ease-out 2; }
+@keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(250,204,21,0.9); } 100% { box-shadow: 0 0 0 18px rgba(250,204,21,0); } }
+.leitor-txt { flex: 1 1 14rem; }
+.leitor-txt b { display: block; font-size: 1.05rem; }
+.leitor-txt small { color: #fde68a; }
+.leitor-manual { display: flex; flex: 1 1 16rem; }
+.leitor-manual input { margin-right: 0.4rem; }
+.leitor-botoes { display: flex; flex-wrap: wrap; }
+.leitor-botoes button { margin: 0.2rem; }
+.grid-caixa { display: grid; grid-template-columns: minmax(0,1fr); grid-gap: 1.5rem; }
+@media(min-width: 1024px) { .grid-caixa { grid-template-columns: minmax(0,2fr) minmax(0,1fr); } }
+.grid-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); grid-gap: 1rem; }
+.mesa-card { background: #ef4444; border: 2px solid #000; border-radius: 0.75rem; padding: 1rem; cursor: pointer; display: flex; flex-direction: column; min-height: 8rem; }
+.mesa-card > * { margin-bottom: 0.35rem; }
+.mesa-card.pendente { background: #fef08a; }
+.mesa-card.selecionada { border-color: #facc15; box-shadow: 0 0 0 4px #facc15; }
+.mesa-card .num { font-size: 1.4rem; font-weight: 900; }
+.vazio { background: #ef4444; border: 2px dashed #7f1d1d; border-radius: 0.75rem; padding: 1.5rem; text-align: center; font-weight: bold; }
+.painel-lateral { background: #b91c1c; border: 2px solid #991b1b; border-radius: 1rem; padding: 1.25rem; }
+.form-grupo { background: #ef4444; padding: 0.75rem; border-radius: 0.75rem; border: 2px solid #7f1d1d; margin-bottom: 1rem; }
+.form-grupo > * { margin-bottom: 0.5rem; }
+.form-grupo > *:last-child { margin-bottom: 0; }
+.linha { display: flex; } .linha > * { margin-right: 0.4rem; } .linha > *:last-child { margin-right: 0; }
+.item-row { background: #ef4444; padding: 0.6rem 0.75rem; border-radius: 0.5rem; border: 2px solid #7f1d1d; display: flex; justify-content: space-between; align-items: center; font-size: 0.875rem; margin-bottom: 0.4rem; }
+.item-row .preco { white-space: nowrap; font-weight: 900; margin-left: 0.5rem; }
+.st { font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 0.25rem; border: 1px solid #000; white-space: nowrap; }
+.st-pendente { background: #f472b6; } .st-preparando { background: #f97316; } .st-pronto { background: #4ade80; } .st-entregue { background: #fff; }
+.total { font-size: 1.6rem; font-weight: 900; color: #facc15; text-align: right; margin: 0.5rem 0; white-space: nowrap; }
+</style>
+<main id="app"></main>
+
+<div id="toast" style="position:fixed; left:50%; bottom:1.2rem; transform:translateX(-50%); background:#111827; color:#fff; border:2px solid #facc15; border-radius:0.75rem; padding:0.75rem 1.1rem; font-weight:bold; display:none; z-index:50; max-width:92vw; text-align:center;"></div>
+
+<div id="modal" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); display:none; align-items:center; justify-content:center; z-index:60; padding:1rem;">
+  <div id="modal-caixa" style="background:#b91c1c; border:3px solid #facc15; border-radius:1rem; padding:1.25rem; width:100%; max-width:26rem; color:#000;"></div>
+</div>
+
+<div id="camera" style="position:fixed; inset:0; background:#000; display:none; z-index:70; flex-direction:column; align-items:center; justify-content:center;">
+  <video id="video" playsinline muted style="width:100%; max-width:40rem; max-height:70vh; background:#000;"></video>
+  <div style="color:#fff; font-weight:bold; margin:0.8rem;">Aponte para o código de barras</div>
+  <button class="btn-lancar" style="max-width:14rem;" id="btn-fechar-camera">Fechar câmera</button>
+</div>
+
+<style>
+.kds-grid { display: grid; grid-template-columns: minmax(0,1fr); grid-gap: 1rem; }
+@media(min-width: 768px) { .kds-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media(min-width: 1100px) { .kds-grid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+.kds-card { padding: 1rem; border-radius: 0.75rem; border: 2px solid #991b1b; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 10rem; background: #f472b6; }
+.kds-card.preparando { background: #f97316; } .kds-card.pronto { background: #4ade80; }
+.kds-card .nome { font-size: 1.2rem; font-weight: 900; margin: 0.4rem 0; }
+.piscando { animation: piscar 1s ease-in-out infinite; }
+@keyframes piscar { 0%,100% { opacity: 1; } 50% { opacity: 0.7; box-shadow: 0 0 0 5px #fff, 0 0 16px 6px #facc15; } }
+.cartoes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); grid-gap: 0.8rem; margin-bottom: 1.4rem; }
+.cartao-cli { background: #fff; border: 2px solid #000; border-radius: 0.8rem; overflow: hidden; cursor: pointer; aspect-ratio: 85.6 / 54; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
+.cc-topo { background: #b91c1c; color: #facc15; display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0.7rem; }
+.cc-bar { font-weight: 800; font-size: 0.85rem; } .cc-num { font-weight: 900; font-size: 1.6rem; color: #fff; }
+.cc-corpo { flex: 1; display: flex; align-items: center; padding: 0.45rem 0.6rem; }
+.cc-qr { width: 5.4rem; height: 5.4rem; flex: none; margin-right: 0.6rem; } .cc-qr svg { width: 100%; height: 100%; display: block; }
+.cc-dir { flex: 1; min-width: 0; text-align: center; } .cc-dir svg { width: 100%; height: 4.1rem; display: block; }
+.cc-st { font-size: 0.72rem; font-weight: bold; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media print { body.imprimindo-cartoes { background: #fff; } body.imprimindo-cartoes header, body.imprimindo-cartoes .faixa-demo, body.imprimindo-cartoes .caixa-info, body.imprimindo-cartoes .nao-imprime, body.imprimindo-cartoes .etq-grid, body.imprimindo-cartoes #app > h2 { display: none !important; }
+  body.imprimindo-cartoes main { padding: 0; } body.imprimindo-cartoes .cartoes-grid { grid-template-columns: repeat(2, 85.6mm); grid-gap: 4mm; } body.imprimindo-cartoes .cartao-cli { width: 85.6mm; height: 54mm; aspect-ratio: auto; } body.imprimindo-cartoes #area-cartoes h2 { display: none; } }
+.etq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); grid-gap: 0.8rem; }
+.etq { background: #fff; border: 2px solid #000; border-radius: 0.6rem; padding: 0.6rem; text-align: center; cursor: pointer; }
+.etq svg { width: 100%; height: 4.2rem; display: block; }
+.etq .n { font-size: 0.8rem; font-weight: bold; margin-top: 0.3rem; min-height: 2.1em; }
+.etq .p { font-size: 0.8rem; }
+.nfc-card { background: linear-gradient(135deg,#facc15,#f97316); border: 2px solid #000; border-radius: 0.9rem; padding: 0.9rem; cursor: pointer; min-height: 7rem; display: flex; flex-direction: column; justify-content: space-between; }
+.nfc-card code { background: rgba(255,255,255,0.7); padding: 0.1rem 0.3rem; border-radius: 0.25rem; font-size: 0.8rem; }
+.caixa-info { background: #fff; border: 2px solid #000; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; font-size: 0.92rem; line-height: 1.5; }
+.caixa-info li { margin-left: 1.2rem; }
+.tabela { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid #000; border-radius: 0.5rem; font-size: 0.9rem; }
+.tabela th, .tabela td { padding: 0.5rem; border-bottom: 1px solid #ddd; text-align: left; }
+.tabela td.num { text-align: right; white-space: nowrap; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function () {
+// ===================== PRODUTOS (aba Produtos da planilha, 09/12/2026) =====================
+var LISTA = [
+["Aperol Spritz",38,"BAR"],["Bala de Banana",1,"BAR"],["Caipirinha / Caipirosca",35,"BAR"],["Cantídia",38,"BAR"],
+["Chiclete ADAMS",2,"BAR"],["Chiclete ADAMS - 2 Unids",2,"BAR"],["Chiclete ADAMS - 3 Unids",2,"BAR"],["Cynar Tônica",30,"BAR"],
+["Dona Onete",25,"BAR"],["Dose Campari",15,"BAR"],["Energetico RED Bull",20,"BAR"],["Fernet Tônica",30,"BAR"],
+["Ferroviário",30,"BAR"],["Gim Tônica",30,"BAR"],["Ginger Tônica",20,"BAR"],["Kariri com Mel",18,"BAR"],
+["Michelada",25,"BAR"],["Negroni",38,"BAR"],["Sanduíches - Pernil Desfiado no Pão Ciabata Artesanal",40,"BAR"],
+["Água com Gás 500ml",7,"CAIXA"],["Água Tônica 350ml",12,"CAIXA"],["Bala de Banana - 2 Unids",1,"CAIXA"],["Bala de Canela - 3 Unids",1,"CAIXA"],
+["Cachaça Seleta Ouro 50ml",15,"CAIXA"],["Corona Long Neck 330ml",16,"CAIXA"],["Coronita Long Neck 210ml",14,"CAIXA"],["Heineken 600ml",24,"CAIXA"],
+["Heineken Long Neck 330ml",16,"CAIXA"],["Heineken Zero Long Neck 330ml",16,"CAIXA"],["Mate Carioca",17,"CAIXA"],["Michelob Long Neck 330ml",16,"CAIXA"],
+["Original 600ml",22,"CAIXA"],["Pirulito BOLETE",1,"CAIXA"],["Rabo de Galo",38,"CAIXA"],["Refrigerante Água Tônica 350ml",12,"CAIXA"],
+["Refrigerante Coca-Cola 350ml",12,"CAIXA"],["Refrigerante Coca-Cola ZERO 350ml",12,"CAIXA"],["Refrigerante Fanta Laranja 350ml",12,"CAIXA"],
+["Refrigerante Fanta Uva 350ml",12,"CAIXA"],["Refrigerante Guaraná Antartica 350ml",12,"CAIXA"],["Sanduíches - Ragu de Costela com Queijo",40,"CAIXA"],
+["Sardinhas",45,"CAIXA"],["Stella Artois Long Neck 330ml",16,"CAIXA"],["Suco Del Vale 290ml",12,"CAIXA"],["Tubaína 355ml",12,"CAIXA"],
+["Vinho Branco Chardonnay 150ml",20,"CAIXA"],["Xeque-Mate 355ml",20,"CAIXA"],
+["Asinhas",38,"COZINHA"],["Brusquetas - Chutney de Tomate com Linguiça Apimentada",28,"COZINHA"],["Brusquetas - Gorgonzola com Mel",28,"COZINHA"],
+["Brusquetas - Pesto de Manjericão e Parmesão",28,"COZINHA"],["Brusquetas - Queijo Meia Cura e Chouriço Espanhol",28,"COZINHA"],["Cabotinhos - 6 unidades",38,"COZINHA"],
+["Caldos - Feijão Amigo",18,"COZINHA"],["Caldos - Mandioca com Costela",18,"COZINHA"],["Conguinhos - 6 unidades",42,"COZINHA"],["Cretininhos - 6 unidades",38,"COZINHA"],
+["Funguinhos - 6 unidades",38,"COZINHA"],["Hochiminhos - 4 unidades",38,"COZINHA"],["Maloquinhos - 6 unidades",38,"COZINHA"],["Pancetinhas",30,"COZINHA"],
+["Porção de Pastéis - 03 unidades",32,"COZINHA"],["Porções Frias",24,"COZINHA"],["Porções Quentes - Carne Bem Louca",45,"COZINHA"],
+["Porções Quentes - Pernil Desfiado com Vinagrete",45,"COZINHA"],["Porções Quentes - Ragu de Costela",45,"COZINHA"],["Quilombinhos - 6 unidades",38,"COZINHA"],
+["Sanduíches - Carne Bem Louca",40,"COZINHA"],["Vinho Rosé 150ml",20,"COZINHA"],["Vinho Tinto Malbec/Tempranillo 150ml",20,"COZINHA"]
+];
+// código de barras de teste (EAN-13, faixa "200" = uso interno da loja) para cada produto
+function ean13(base12) { var s = 0; for (var i = 0; i < 12; i++) s += (+base12.charAt(i)) * (i % 2 ? 3 : 1); return base12 + ((10 - s % 10) % 10); }
+var PRODUTOS = LISTA.map(function (p, i) { return { id: i, nome: p[0], preco: p[1], setor: p[2], cod: ean13('200' + ('000000000' + (i + 1)).slice(-9)) }; });
+var POR_COD = {}; PRODUTOS.forEach(function (p) { POR_COD[p.cod] = p; });
+// cartões NFC de teste (UID como os leitores USB/Bluetooth costumam "digitar")
+var CARTOES_DEMO = ['04A1B2C3D4E501', '04A1B2C3D4E502', '04A1B2C3D4E503', '04A1B2C3D4E504', '04A1B2C3D4E505', '04A1B2C3D4E506'];
+
+// ===================== ESTADO (só neste aparelho) =====================
+var CHAVE_LS = 'lcb_demo_nfc_v3';
+var E = carregar();
+function novoEstado() { return { comandas: [], finalizadas: [], cartoes: {}, prox: 1, seqItem: 1, ativa: null, aba: 'caixa' }; }
+function carregar() { try { var v = JSON.parse(localStorage.getItem(CHAVE_LS) || 'null'); if (v && v.comandas) return v; } catch (e) {} return novoEstado(); }
+function salvar() { try { localStorage.setItem(CHAVE_LS, JSON.stringify(E)); } catch (e) {} }
+
+function brl(v) { return 'R$ ' + v.toFixed(2).replace('.', ','); }
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function hora(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function totalDe(c) { return c.itens.reduce(function (s, it) { return s + it.preco * it.qtd; }, 0); }
+function acharComanda(id) { for (var i = 0; i < E.comandas.length; i++) if (E.comandas[i].id === id) return E.comandas[i]; return null; }
+function cartaoDaComanda(id) { for (var k in E.cartoes) if (E.cartoes[k] === id) return k; return ''; }
+function normalizar(c) { return String(c || '').replace(/[\s:\-]/g, '').toUpperCase(); }
+
+var tToast;
+function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(tToast); tToast = setTimeout(function () { t.style.display = 'none'; }, 2600); }
+function bip(ok) {
+  try {
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    var a = bip.ctx || (bip.ctx = new C()), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = ok ? 1250 : 300; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.09 : 0.3));
+  } catch (e) {}
+}
+
+// ===================== LEITURA: decide se é cartão ou produto =====================
+var ultimaLeitura = '';
+function processarLeitura(bruto, origem) {
+  var cod = normalizar(bruto); if (!cod) return;
+  ultimaLeitura = origem + ': ' + cod;
+  var l = document.querySelector('.leitor'); if (l) { l.className = 'leitor'; void l.offsetWidth; l.className = 'leitor lendo'; }
+  var mc = /^LCB(\d{1,4})$/.exec(cod) || (origem === 'digitado' && /^(\d{1,3})$/.exec(cod)); // digitado: aceita só o número (ex.: 12)
+  if (mc) {
+    var nn = +mc[1];
+    if (nn < 1 || nn > TOTAL_CARTOES) { bip(false); toast('Não existe cartão ' + pad3(nn) + ' (são ' + TOTAL_CARTOES + ' cartões)'); render(); return; }
+    lerCartaoComanda(nn); return;
+  }
+  bip(false); toast('Código ' + cod + ' não é um cartão de comanda'); render(); // só cartões de comanda (LCB###) são lidos
+}
+function lerCartao(uid) {
+  var id = E.cartoes[uid], c = id ? acharComanda(id) : null;
+  if (c) { bip(true); toast('💳 Comanda ' + c.num + ' — ' + c.nome); abrirJanela(c.id); return; }
+  if (id) delete E.cartoes[uid];
+  bip(true);
+  abrirModal('<h2 style="color:#facc15;">💳 Cartão novo</h2><p style="color:#fff; margin-bottom:0.6rem; font-size:0.9rem;">Cartão <b>' + esc(uid) + '</b> não está em nenhuma comanda. Abrir comanda nova com ele:</p>' +
+    '<div class="form-grupo"><input id="m-nome" placeholder="Nome do cliente" autocomplete="off"><button class="btn-lancar" id="m-ok">Abrir comanda</button></div>' +
+    (E.comandas.length ? '<div class="form-grupo"><select id="m-vinc">' + E.comandas.map(function (c) { return '<option value="' + c.id + '">' + c.num + ' - ' + esc(c.nome) + '</option>'; }).join('') + '</select><button class="btn-branco" id="m-vinc-ok">Vincular a esta comanda</button></div>' : '') +
+    '<button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
+  var nome = document.getElementById('m-nome'); setTimeout(function () { nome.focus(); }, 50);
+  function ok() { var n = nome.value.trim() || 'Cliente'; var c = abrirComanda(n); E.cartoes[uid] = c.id; salvar(); fecharModal(); toast('Comanda ' + c.num + ' aberta com o cartão'); abrirJanela(c.id); }
+  document.getElementById('m-ok').onclick = ok;
+  nome.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
+  var v = document.getElementById('m-vinc-ok');
+  if (v) v.onclick = function () { var cid = +document.getElementById('m-vinc').value; E.cartoes[uid] = cid; salvar(); fecharModal(); toast('Cartão vinculado'); abrirJanela(cid); };
+  document.getElementById('m-cancel').onclick = fecharModal;
+}
+// cartão do cliente com QR code / código de barras: o cartão 12 é sempre a comanda 012
+var TOTAL_CARTOES = 200; // total de comandas/cartões do bar
+function pad3(n) { return ('00' + n).slice(-3); }
+function codCartao(n) { return 'LCB' + pad3(n); }
+function comandaPorNum(num) { for (var i = 0; i < E.comandas.length; i++) if (E.comandas[i].num === num) return E.comandas[i]; return null; }
+function lerCartaoComanda(n) {
+  var num = pad3(n), c = comandaPorNum(num);
+  if (c) { bip(true); toast('🏷️ Comanda ' + c.num + ' — ' + c.nome); abrirJanela(c.id); return; }
+  bip(true);
+  abrirModal('<h2 style="color:#facc15;">🏷️ Cartão ' + num + '</h2><p style="color:#fff; margin-bottom:0.6rem; font-size:0.9rem;">Comanda ' + num + ' está livre. Abrir para um cliente novo:</p>' +
+    '<div class="form-grupo"><input id="m-nome" placeholder="Nome do cliente (opcional)" autocomplete="off"><button class="btn-lancar" id="m-ok">Abrir comanda ' + num + '</button></div>' +
+    '<button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
+  var nome = document.getElementById('m-nome'); setTimeout(function () { nome.focus(); }, 50);
+  function ok() { var c2 = abrirComanda(nome.value.trim() || 'Cliente', num); fecharModal(); toast('Comanda ' + c2.num + ' aberta'); abrirJanela(c2.id); }
+  document.getElementById('m-ok').onclick = ok;
+  nome.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
+  document.getElementById('m-cancel').onclick = fecharModal;
+}
+function abrirComanda(nome, num) {
+  if (!num) { var n = 1; while (n < TOTAL_CARTOES && comandaPorNum(pad3(n))) n++; num = pad3(n); }
+  var c = { id: Date.now(), num: num, nome: nome, aberta: Date.now(), itens: [] };
+  E.comandas.unshift(c); E.ativa = c.id; salvar(); return c;
+}
+function lancarProduto(p, qtd, origem, obs) {
+  var c = E.ativa ? acharComanda(E.ativa) : null;
+  if (!c) { bip(false); toast('Passe o cartão NFC (ou escolha uma comanda) antes do produto'); render(); return; }
+  c.itens.unshift({ id: E.seqItem++, pid: p.id, nome: p.nome, preco: p.preco, setor: p.setor, qtd: qtd, obs: obs || '', hora: Date.now(), status: 'pendente' });
+  E.comandas.splice(E.comandas.indexOf(c), 1); E.comandas.unshift(c); // comanda com pedido novo sobe pro topo
+  salvar(); bip(true); toast('➕ ' + qtd + 'x ' + p.nome + ' → comanda ' + c.num + (origem ? ' (' + origem + ')' : ''));
+  if (!JANELA && origem !== 'manual') { abrirJanela(c.id); return; } // produto lido sem janela aberta: abre a janela da comanda ativa
+  render();
+}
+
+// ---- leitor externo (USB/Bluetooth): ele "digita" o código bem rápido e aperta Enter ----
+// funciona até com o cursor num campo de texto: digitação rápida demais pra ser humana = leitura do leitor
+var buf = '', tUlt = 0, tIni = 0;
+document.addEventListener('keydown', function (e) {
+  var alvo = e.target, tag = alvo && alvo.tagName, emCampo = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  var agora = Date.now();
+  if (agora - tUlt > 80) { buf = ''; tIni = agora; }
+  tUlt = agora;
+  if (e.keyCode === 13) {
+    var rapido = buf.length >= 6 && (agora - tIni) / buf.length < 40;
+    if (buf.length >= 4 && (!emCampo || rapido)) {
+      if (emCampo && tag === 'INPUT' && alvo.id !== 'cod-manual') { var v = alvo.value; if (v.slice(-buf.length) === buf) alvo.value = v.slice(0, -buf.length); }
+      if (alvo.id === 'cod-manual') alvo.value = '';
+      processarLeitura(buf, 'leitor'); e.preventDefault(); e.stopPropagation();
+    }
+    buf = ''; return;
+  }
+  if (e.key && e.key.length === 1) buf += e.key;
+}, true);
+
+// ---- NFC do próprio celular (só Chrome no Android) ----
+function lerNfcCelular() {
+  if (!('NDEFReader' in window)) { toast('Este aparelho/navegador não lê NFC direto. Use o leitor USB/Bluetooth ou o Chrome no Android.'); return; }
+  try {
+    var r = new window.NDEFReader();
+    r.scan().then(function () { toast('📶 Aproxime o cartão do celular'); }).catch(function (er) { toast('NFC bloqueado: ' + er.message); });
+    r.onreading = function (ev) { processarLeitura(ev.serialNumber, 'NFC'); };
+  } catch (er) { toast('NFC indisponível: ' + er.message); }
+}
+
+// ---- câmera lendo código de barras ----
+var stream = null, laco = null;
+function abrirCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Câmera não disponível aqui. Abra a página pelo site do bar.'); return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (s) {
+    stream = s; var v = document.getElementById('video'); v.srcObject = s; v.play();
+    document.getElementById('camera').style.display = 'flex';
+    if ('BarcodeDetector' in window) {
+      var det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'qr_code'] });
+      laco = setInterval(function () {
+        det.detect(v).then(function (r) { if (r && r[0]) { fecharCamera(); processarLeitura(r[0].rawValue, 'câmera'); } }).catch(function () {});
+      }, 300);
+    } else { carregarZxing(v); }
+  }).catch(function () { toast('Sem permissão para a câmera neste aparelho/página'); });
+}
+function carregarZxing(v) {
+  function iniciar() {
+    try {
+      var leitor = new window.ZXing.BrowserMultiFormatReader();
+      leitor.decodeFromVideoElementContinuously ? leitor.decodeFromVideoElementContinuously(v, function (res) { if (res) { leitor.reset(); fecharCamera(); processarLeitura(res.getText(), 'câmera'); } })
+        : toast('Leitor de câmera não suportado neste navegador');
+      laco = { zx: leitor };
+    } catch (e) { toast('Leitor de câmera não suportado neste navegador'); }
+  }
+  if (window.ZXing) return iniciar();
+  var sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; sc.onload = iniciar;
+  sc.onerror = function () { toast('Não deu pra carregar o leitor de câmera'); }; document.body.appendChild(sc);
+}
+function fecharCamera() {
+  if (laco && laco.zx) { try { laco.zx.reset(); } catch (e) {} } else if (laco) clearInterval(laco);
+  laco = null; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
+  document.getElementById('camera').style.display = 'none';
+}
+document.getElementById('btn-fechar-camera').onclick = fecharCamera;
+
+// ===================== MODAL =====================
+function abrirModal(html) { document.getElementById('modal-caixa').innerHTML = html; document.getElementById('modal').style.display = 'flex'; }
+function fecharModal() { document.getElementById('modal').style.display = 'none'; }
+
+// ===================== TELAS =====================
+function htmlLeitor() {
+  return '<div class="leitor"><div class="leitor-onda">📶</div>' +
+    '<div class="leitor-txt"><b>Aguardando leitura…</b><small>Passe o cartão do cliente (QR code ou código de barras) para abrir a comanda' + (ultimaLeitura ? ' · última: ' + esc(ultimaLeitura) : '') + '</small></div>' +
+    '<div class="leitor-manual"><input id="cod-manual" placeholder="Digitar nº ou código do cartão" autocomplete="off"><button class="btn-lancar" style="width:auto;" id="cod-ok">OK</button></div>' +
+    '<div class="leitor-botoes"><button class="btn-branco" id="b-cam">📷 Câmera</button><button class="btn-roxo" id="b-sim-c">🧪 Simular cartão do cliente</button></div></div>';
+}
+function ligarLeitor() {
+  var inp = document.getElementById('cod-manual');
+  function ok() { processarLeitura(inp.value, 'digitado'); inp.value = ''; }
+  document.getElementById('cod-ok').onclick = ok;
+  inp.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
+  document.getElementById('b-cam').onclick = abrirCamera;
+  document.getElementById('b-sim-c').onclick = function () {
+    var at = E.ativa ? acharComanda(E.ativa) : null, n = 1;
+    if (at && Math.random() < 0.5) n = +at.num; else while (comandaPorNum(pad3(n))) n++;
+    processarLeitura(codCartao(n), 'simulado');
+  };
+}
+var CORES_STATUS = { pendente: '#f472b6', preparando: '#f97316', pronto: '#4ade80', entregue: '#facc15' };
+var FORMAS_PAGAMENTO = ['Débito', 'Crédito', 'PIX', 'Dinheiro'];
+var JANELA = null, FECH = null, BUSCA = '';
+function cartaoComanda(c) {
+  var tot = totalDe(c), pend = c.itens.some(function (i) { return i.status !== 'entregue'; }), uid = cartaoDaComanda(c.id);
+  return '<div class="mesa-card' + (pend ? ' pendente' : '') + (E.ativa === c.id ? ' selecionada' : '') + '" data-com="' + c.id + '">' +
+    '<div style="display:flex; justify-content:space-between; align-items:center;"><span class="num">' + c.num + '</span><span class="badge">' + '🏷️ ' + codCartao(+c.num) + (uid ? ' · NFC' : '') + '</span></div>' +
+    '<div style="font-weight:bold;">' + esc(c.nome) + '</div>' +
+    '<div style="display:flex; justify-content:space-between; font-size:0.85rem;"><span>' + c.itens.length + ' itens · desde ' + hora(c.aberta) + '</span><strong style="white-space:nowrap;">' + brl(tot) + '</strong></div>' +
+    '<div class="btn-branco" style="text-align:center; padding:0.35rem; border-radius:0.4rem; font-weight:bold; font-size:0.8rem;">➕ Incluir produtos</div></div>';
+}
+function opcoesProduto() {
+  var q = semAcento(BUSCA), achou = 0;
+  var h = '<option value="">' + (q ? 'Escolha entre os encontrados' : 'Selecione o produto') + '</option>' + ['BAR', 'COZINHA', 'CAIXA'].map(function (s) {
+    var ps = PRODUTOS.filter(function (p) { return p.setor === s && (!q || semAcento(p.nome).indexOf(q) >= 0); });
+    achou += ps.length;
+    return ps.length ? '<optgroup label="' + s + '">' + ps.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nome) + ' — ' + brl(p.preco) + '</option>'; }).join('') + '</optgroup>' : '';
+  }).join('');
+  return { html: h, achou: achou };
+}
+function semAcento(t) { return String(t || '').normalize ? String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim() : String(t || '').toLowerCase(); }
+// janela da comanda (mesma do painel lateral do sistema): incluir produtos, itens, imprimir e Fechar Conta
+function htmlPainel(c, naJanela) {
+  var uid = cartaoDaComanda(c.id), total = totalDe(c), op = opcoesProduto();
+  var lista = c.itens.length ? c.itens.map(function (it) {
+    var ehCx = it.setor === 'CAIXA', st = it.status, sub = it.qtd * it.preco;
+    var badge = ehCx ? '<span class="badge" style="background:' + CORES_STATUS[st === 'entregue' ? 'entregue' : 'pendente'] + '; display:inline-block; margin-top:2px;">CAIXA: ' + (st === 'entregue' ? 'ENTREGUE' : 'LIBERAR AGORA') + '</span>'
+      : '<span class="badge" style="background:' + CORES_STATUS[st] + '; display:inline-block; margin-top:2px;">' + (it.setor === 'BAR' ? 'Bar' : 'Cozinha') + ': ' + st.toUpperCase() + '</span>';
+    var bEnt = st === 'entregue' ? '<button data-st="' + it.id + '" data-v="pendente" style="background:#22c55e; border:2px solid #000; padding:0.3rem 0.6rem; min-height:0;">✅ entregue</button>'
+      : '<button data-st="' + it.id + '" data-v="entregue" style="background:' + (st === 'pronto' && !ehCx ? '#ef4444; color:#fff' : '#22c55e') + '; border:2px solid #000; padding:0.3rem 0.6rem; min-height:0;">' + (st === 'pronto' && !ehCx ? '🔴 ENTREGAR' : '✔ ENTREGAR') + '</button>';
+    return '<div class="item-row' + (st === 'pronto' && !ehCx ? ' piscando' : '') + '"><div><strong>' + it.qtd + 'x ' + esc(it.nome) + '</strong><br><small>Preço: ' + brl(it.preco) + ' | Subtotal: ' + brl(sub) + '</small>' +
+      (it.obs ? '<br><small style="background:#fff; padding:0 0.3rem; border-radius:0.25rem;">📝 ' + esc(it.obs) + '</small>' : '') + '<br>' + badge + '</div>' +
+      '<div style="display:flex; flex-direction:column; margin-left:0.4rem;">' + bEnt +
+      (it.qtd > 1 ? '<button data-menos="' + it.id + '" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem; min-height:0; margin-top:0.25rem;">−1</button>' : '') +
+      '<button data-rem="' + it.id + '" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem; min-height:0; margin-top:0.25rem;">✕ Cancelar</button></div></div>';
+  }).join('') : '<p style="text-align:center; padding:1rem; font-weight:bold;">Nenhum item lançado.</p>';
+  return '<div class="painel-lateral"' + (naJanela ? ' style="max-height:88vh; overflow-y:auto; border:3px solid #facc15;"' : '') + '>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #991b1b; padding-bottom:0.75rem; margin-bottom:1rem;">' +
+      '<h3>Comanda ' + c.num + ' - ' + esc(c.nome) + '</h3><div style="display:flex;">' +
+      '<button id="pn-imp" title="Imprimir conferência" style="background:#fff; border:2px solid #000; padding:0.25rem 0.5rem; margin-left:0.3rem;">🖨️</button>' +
+      '<button id="pn-fechar" style="background:#f87171; border:2px solid #000; padding:0.25rem 0.5rem; margin-left:0.3rem;">Fechar Conta</button>' +
+      (naJanela ? '<button id="pn-x" title="Fechar janela" style="background:#fff; border:2px solid #000; padding:0.25rem 0.6rem; margin-left:0.3rem;">✖</button>' : '') + '</div></div>' +
+    '<div style="background:#facc15; border:2px solid #000; padding:0.5rem; border-radius:0.5rem; margin-bottom:0.6rem; text-align:center;"><strong style="font-size:1rem;">Total Comanda: ' + brl(total) + '</strong></div>' +
+    '<div style="background:#111827; color:#fde68a; border-radius:0.5rem; padding:0.45rem 0.6rem; margin-bottom:0.75rem; font-size:0.8rem; font-weight:bold;">' + '🏷️ Cartão ' + codCartao(+c.num) + ' · escolha os produtos na lista abaixo</div>' +
+    '<div class="form-grupo"><label style="font-size:0.75rem; font-weight:bold;">SELECIONAR PRODUTO</label>' +
+      '<input type="text" id="busca-produto" placeholder="🔍 Digite para buscar o produto..." autocomplete="off" value="' + esc(BUSCA) + '">' +
+      '<select id="select-produto">' + op.html + '</select>' +
+      '<div><label style="font-size:0.65rem; font-weight:bold;">Qtd Solicitada:</label><input type="number" id="input-qtd" value="1" min="1" style="text-align:center;"></div>' +
+      '<div><label style="font-size:0.65rem; font-weight:bold;">Observação (ex.: sem cebola, sem gelo, sem álcool):</label><input type="text" id="input-obs" maxlength="60" placeholder="Opcional"></div>' +
+      '<button class="btn-lancar" id="pn-lancar">Lançar Pedido</button>' +
+      '<div style="text-align:center; color:#facc15; font-weight:bold;">Comanda ' + c.num + ' - ' + esc(c.nome) + '</div></div>' +
+    '<div class="lista-itens" style="max-height:' + (naJanela ? 'none' : '24rem') + '; overflow-y:auto;">' + lista + '</div></div>';
+}
+function ligarPainel(c) {
+  var busca = document.getElementById('busca-produto'), sel = document.getElementById('select-produto');
+  busca.oninput = function () { BUSCA = this.value; var r = opcoesProduto(); sel.innerHTML = r.html; if (r.achou === 1) sel.selectedIndex = 1; };
+  document.getElementById('pn-lancar').onclick = function () {
+    if (!sel.value) { toast('Selecione o produto'); return; }
+    var q = Math.max(1, parseInt(document.getElementById('input-qtd').value, 10) || 1);
+    E.ativa = c.id; BUSCA = ''; lancarProduto(PRODUTOS[+sel.value], q, 'manual', document.getElementById('input-obs').value.trim());
+  };
+  document.getElementById('pn-imp').onclick = function () { toast('🖨️ Conferência enviada para a impressora (demonstração)'); };
+  document.getElementById('pn-fechar').onclick = function () { abrirFechamento(c.id); };
+  var x = document.getElementById('pn-x'); if (x) x.onclick = fecharJanela;
+  function cada(sel2, fn) { var els = document.querySelectorAll(sel2); for (var i = 0; i < els.length; i++) els[i].onclick = fn; }
+  function item(id) { for (var i = 0; i < c.itens.length; i++) if (c.itens[i].id === id) return c.itens[i]; }
+  cada('[data-st]', function () { item(+this.getAttribute('data-st')).status = this.getAttribute('data-v'); salvar(); render(); });
+  cada('[data-menos]', function () { item(+this.getAttribute('data-menos')).qtd--; salvar(); render(); });
+  cada('[data-rem]', function () { var id = +this.getAttribute('data-rem'); c.itens = c.itens.filter(function (i) { return i.id !== id; }); salvar(); render(); });
+}
+function abrirJanela(id) {
+  E.ativa = id; JANELA = id; BUSCA = ''; salvar(); fecharModal();
+  var el = document.getElementById('janela-comanda');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'janela-comanda';
+    el.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; z-index:55; padding:1rem;';
+    el.onclick = function (e) { if (e.target === el) fecharJanela(); };
+    document.body.appendChild(el);
+  }
+  render();
+}
+function desenharJanela() {
+  var el = document.getElementById('janela-comanda'), c = JANELA ? acharComanda(JANELA) : null;
+  if (!el) return;
+  if (!c) { fecharJanela(); return; }
+  var foco = document.activeElement && document.activeElement.id;
+  el.innerHTML = '<div style="width:100%; max-width:34rem;">' + htmlPainel(c, true) + '</div>';
+  ligarPainel(c);
+  if (foco && document.getElementById(foco) && foco !== 'pn-lancar') document.getElementById(foco).focus();
+}
+function fecharJanela() { JANELA = null; var el = document.getElementById('janela-comanda'); if (el) el.parentNode.removeChild(el); render(); }
+// janela de Fechar Conta (igual ao sistema: itens, total, forma de pagamento)
+function abrirFechamento(id) { FECH = { id: id, forma: '' }; desenharFechamento(); }
+function desenharFechamento() {
+  var c = FECH && acharComanda(FECH.id); if (!c) return;
+  var linhas = c.itens.map(function (it) { return '<div style="display:flex; justify-content:space-between; font-size:0.85rem;"><span>' + it.qtd + 'x ' + esc(it.nome) + '</span><span style="white-space:nowrap; margin-left:0.5rem;">' + brl(it.qtd * it.preco) + '</span></div>'; }).join('') || '<div style="font-size:0.85rem;">Sem itens lançados.</div>';
+  var pend = c.itens.filter(function (i) { return i.status !== 'entregue'; }).length;
+  abrirModal('<div style="background:#fff; border-radius:0.75rem; padding:1rem; max-height:85vh; overflow-y:auto;">' +
+    '<h3 style="margin-bottom:0.6rem;">Fechar Conta — Comanda ' + c.num + ' - ' + esc(c.nome) + '</h3>' +
+    '<div style="border:2px solid #000; border-radius:0.5rem; padding:0.5rem;">' + linhas + '</div>' +
+    (pend ? '<div style="margin-top:0.5rem; font-size:0.8rem; color:#b91c1c; font-weight:bold;">⚠️ ' + pend + ' item(ns) ainda não entregue(s)</div>' : '') +
+    '<div style="display:flex; justify-content:space-between; font-size:1.15rem; font-weight:900; margin-top:0.6rem;"><span>Total</span><span>' + brl(totalDe(c)) + '</span></div>' +
+    (c.itens.length ? '<div style="font-size:0.85rem; margin:0.75rem 0 0.25rem;"><b>Forma de pagamento:</b> <span style="color:#b91c1c;">' + (FECH.forma ? '' : '(escolha uma)') + '</span></div>' +
+      '<div style="display:grid; grid-template-columns:1fr 1fr; grid-gap:0.5rem;">' + FORMAS_PAGAMENTO.map(function (fp) {
+        return '<button data-forma="' + fp + '" style="border:2px solid #000; background:' + (FECH.forma === fp ? '#4ade80' : '#fff') + ';">' + (FECH.forma === fp ? '✔ ' : '') + fp + '</button>';
+      }).join('') + '</div>' : '') +
+    '<div style="display:flex; margin-top:0.9rem;"><button id="f-ok" style="flex:1; background:#4ade80; border:2px solid #000; margin-right:0.4rem;">✅ Confirmar fechamento</button><button id="f-volta" style="flex:1; background:#fff; border:2px solid #000;">Voltar</button></div></div>');
+  var bs = document.querySelectorAll('[data-forma]');
+  for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { FECH.forma = this.getAttribute('data-forma'); desenharFechamento(); };
+  document.getElementById('f-volta').onclick = function () { FECH = null; fecharModal(); };
+  document.getElementById('f-ok').onclick = function () {
+    if (c.itens.length && !FECH.forma) { toast('Escolha a forma de pagamento'); return; }
+    var uid = cartaoDaComanda(c.id); if (uid) delete E.cartoes[uid];
+    E.finalizadas.unshift({ num: c.num, nome: c.nome, total: totalDe(c), itens: c.itens.length, pg: FECH.forma || '-', hora: Date.now() });
+    E.comandas = E.comandas.filter(function (x) { return x.id !== c.id; }); E.ativa = null; FECH = null; salvar(); fecharModal();
+    toast('✅ Conta fechada · cartão liberado para outro cliente');
+    if (JANELA) fecharJanela(); else render();
+  };
+}
+function telaCaixa() {
+  var c = E.ativa ? acharComanda(E.ativa) : null;
+  return htmlLeitor() + '<div class="grid-caixa"><div>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;"><h2 style="color:#facc15; margin:0;">Comandas abertas</h2><button class="btn-lancar" style="width:auto;" id="b-nova">+ Nova comanda</button></div>' +
+    (E.comandas.length ? '<div class="grid-cartoes">' + E.comandas.map(cartaoComanda).join('') + '</div>' : '<div class="vazio">Nenhuma comanda aberta. Passe o cartão de um cliente para começar.</div>') +
+    '</div>' + (c && !JANELA ? htmlPainel(c, false) : '<div class="painel-lateral" style="text-align:center; font-weight:bold; display:flex; align-items:center; justify-content:center; min-height:8rem;"><p>' + (JANELA ? '🪟 Comanda aberta na janela' : '👆 Passe o cartão do cliente ou clique em uma comanda para gerenciar.') + '</p></div>') + '</div>';
+}
+function ligarCaixa() {
+  ligarLeitor();
+  document.getElementById('b-nova').onclick = function () {
+    abrirModal('<h2 style="color:#facc15;">Nova comanda</h2><div class="form-grupo"><label style="font-size:0.75rem; font-weight:bold;">Número do cartão/comanda</label><input id="m-num" type="tel" inputmode="numeric" maxlength="4" placeholder="Ex.: 12"><input id="m-nome" placeholder="Nome do cliente (opcional)"><button class="btn-lancar" id="m-ok">Abrir comanda</button></div><button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
+    var n = document.getElementById('m-nome'), nu = document.getElementById('m-num'); setTimeout(function () { nu.focus(); }, 50);
+    function ok() {
+      var v = parseInt(nu.value.replace(/\D/g, ''), 10);
+      if (v && (v < 1 || v > TOTAL_CARTOES)) { toast('Use um número de 1 a ' + TOTAL_CARTOES); return; }
+      if (v && comandaPorNum(pad3(v))) { toast('Comanda ' + pad3(v) + ' já está aberta'); return; }
+      var c = abrirComanda(n.value.trim() || 'Cliente', v ? pad3(v) : ''); fecharModal(); abrirJanela(c.id);
+    }
+    nu.onkeydown = function (e) { if (e.keyCode === 13) n.focus(); };
+    document.getElementById('m-ok').onclick = ok; n.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
+    document.getElementById('m-cancel').onclick = fecharModal;
+  };
+  ligarCards();
+  var c = E.ativa ? acharComanda(E.ativa) : null;
+  if (c && !JANELA) ligarPainel(c);
+}
+function ligarCards() {
+  var cards = document.querySelectorAll('#app [data-com]');
+  for (var i = 0; i < cards.length; i++) cards[i].onclick = function () { abrirJanela(+this.getAttribute('data-com')); };
+}
+function telaKds(setor) {
+  var lista = [];
+  E.comandas.forEach(function (c) { c.itens.forEach(function (it) { if (it.setor === setor && it.status !== 'entregue') lista.push({ c: c, it: it }); }); });
+  lista.sort(function (a, b) { return a.it.hora - b.it.hora; });
+  var cor = setor === 'BAR' ? '#38bdf8' : '#f97316';
+  return '<h2 style="color:#facc15;">' + (setor === 'BAR' ? '🍻 Bar' : '🍳 Cozinha') + ' — toque no pedido para avançar</h2>' +
+    (lista.length ? '<div class="kds-grid">' + lista.map(function (x) {
+      var prox = { pendente: 'Começar preparo', preparando: 'Marcar pronto', pronto: 'Entregue' }[x.it.status];
+      return '<div class="kds-card ' + x.it.status + (x.it.status === 'pendente' ? ' piscando' : '') + '" data-kc="' + x.c.id + '" data-ki="' + x.it.id + '">' +
+        '<div style="display:flex; justify-content:space-between;"><span class="badge">Comanda ' + x.c.num + '</span><span class="badge">' + hora(x.it.hora) + '</span></div>' +
+        '<div class="nome">' + x.it.qtd + 'x ' + esc(x.it.nome) + '</div><div style="font-size:0.85rem;">' + esc(x.c.nome) + '</div>' +
+        '<div class="btn-branco" style="text-align:center; padding:0.4rem; border-radius:0.4rem; margin-top:0.5rem; border-color:' + cor + ';">' + prox + ' ›</div></div>';
+    }).join('') + '</div>' : '<div class="vazio">Nada pendente no ' + (setor === 'BAR' ? 'bar' : 'cozinha') + '.</div>');
+}
+function ligarKds() {
+  var ks = document.querySelectorAll('[data-ki]');
+  for (var i = 0; i < ks.length; i++) ks[i].onclick = function () {
+    var c = acharComanda(+this.getAttribute('data-kc')), id = +this.getAttribute('data-ki');
+    c.itens.forEach(function (it) { if (it.id === id) it.status = { pendente: 'preparando', preparando: 'pronto', pronto: 'entregue' }[it.status]; });
+    salvar(); render();
+  };
+}
+function telaAbertas() {
+  return '<h2 style="color:#facc15;">📋 Comandas abertas</h2>' + (E.comandas.length ? '<div class="grid-cartoes">' + E.comandas.map(cartaoComanda).join('') + '</div>' : '<div class="vazio">Nenhuma comanda aberta.</div>');
+}
+function telaFinalizadas() {
+  var tot = E.finalizadas.reduce(function (s, f) { return s + f.total; }, 0);
+  return '<h2 style="color:#facc15;">✅ Finalizadas no teste · ' + brl(tot) + '</h2>' + (E.finalizadas.length ?
+    '<div style="overflow-x:auto;"><table class="tabela"><tr><th>Comanda</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th>Hora</th><th>Total</th></tr>' +
+    E.finalizadas.map(function (f) { return '<tr><td>' + f.num + '</td><td>' + esc(f.nome) + '</td><td>' + f.itens + '</td><td>' + f.pg + '</td><td>' + hora(f.hora) + '</td><td class="num"><b>' + brl(f.total) + '</b></td></tr>'; }).join('') + '</table></div>'
+    : '<div class="vazio">Nenhuma conta fechada ainda.</div>');
+}
+function telaEtiquetas() {
+  return '<div class="caixa-info"><b>Como testar:</b><ul>' +
+    '<li><b>Cartão do cliente:</b> cada cartão tem QR code e código de barras com o número (LCB012 = comanda 012). O leitor lê qualquer um dos dois.</li>' +
+    '<li><b>Cartão livre:</b> abre a comanda com aquele número. <b>Cartão em uso:</b> abre a janela da comanda para lançar produtos e fechar a conta.</li>' +
+    '<li><b>Produtos:</b> com a comanda aberta, escolha na lista e toque em Lançar Pedido.</li>' +
+    '<li><b>Leitor Netum (ou outro):</b> funciona como teclado, sem instalar nada. Sem leitor, toque num cartão abaixo para simular, ou digite só o número no campo do Caixa.</li></ul>' +
+    '<small>Fechou a conta, o cartão fica livre para o próximo cliente. Produtos e preços da aba Produtos da planilha.</small></div>' +
+    '<div id="area-cartoes"><div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:0.6rem;"><h2 style="color:#facc15; margin:0.2rem 0;">🏷️ Cartões dos clientes</h2>' +
+      '<div class="linha nao-imprime" style="align-items:center;"><span style="color:#fff; font-weight:bold; font-size:0.85rem;">De</span><input id="ct-de" type="number" min="1" value="' + (E.ctDe || 1) + '" style="width:4.5rem;"><span style="color:#fff; font-weight:bold; font-size:0.85rem;">até</span><input id="ct-ate" type="number" min="1" value="' + (E.ctAte || TOTAL_CARTOES) + '" style="width:4.5rem;"><button class="btn-lancar" style="width:auto;" id="ct-ok">Gerar</button><button class="btn-branco" id="ct-imp">🖨️ Imprimir</button></div></div>' +
+      '<div class="cartoes-grid">' + (function () {
+        var h = '', de = Math.max(1, E.ctDe || 1), ate = Math.min(TOTAL_CARTOES, Math.max(de, E.ctAte || TOTAL_CARTOES));
+        for (var n = de; n <= ate; n++) {
+          var c = comandaPorNum(pad3(n)), cod = codCartao(n);
+          h += '<div class="cartao-cli" data-sim="' + cod + '"><div class="cc-topo"><span class="cc-bar">☭ Lugar Comum Bar</span><span class="cc-num">' + pad3(n) + '</span></div>' +
+            '<div class="cc-corpo"><div class="cc-qr" data-qr="' + cod + '"></div><div class="cc-dir"><svg data-bc128="' + cod + '"></svg><div class="cc-st">' + (c ? 'Em uso · ' + esc(c.nome) : 'Comanda ' + pad3(n)) + '</div></div></div></div>';
+        }
+        return h;
+      })() + '</div></div>';
+}
+function ligarEtiquetas() {
+  var ss = document.querySelectorAll('[data-sim]');
+  for (var i = 0; i < ss.length; i++) ss[i].onclick = function () { processarLeitura(this.getAttribute('data-sim'), 'simulado'); };
+  var de = document.getElementById('ct-de'), ate = document.getElementById('ct-ate');
+  document.getElementById('ct-ok').onclick = function () { E.ctDe = Math.max(1, parseInt(de.value, 10) || 1); E.ctAte = Math.min(TOTAL_CARTOES, Math.max(E.ctDe, parseInt(ate.value, 10) || E.ctDe)); salvar(); render(); };
+  document.getElementById('ct-imp').onclick = function () { document.body.className = 'imprimindo-cartoes'; try { window.print(); } catch (e) {} setTimeout(function () { document.body.className = ''; }, 500); };
+  if (window.qrcode) {
+    var qs = document.querySelectorAll('[data-qr]');
+    for (var q = 0; q < qs.length; q++) { try { var qr = window.qrcode(0, 'M'); qr.addData(qs[q].getAttribute('data-qr')); qr.make(); qs[q].innerHTML = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (e) {} }
+  }
+  if (window.JsBarcode) {
+    var b1 = document.querySelectorAll('[data-bc128]');
+    for (var k = 0; k < b1.length; k++) { try { window.JsBarcode(b1[k], b1[k].getAttribute('data-bc128'), { format: 'CODE128', height: 42, margin: 0, fontSize: 12, width: 1.6 }); } catch (e) {} }
+    var bs = document.querySelectorAll('[data-bc]');
+    for (var j = 0; j < bs.length; j++) { try { window.JsBarcode(bs[j], bs[j].getAttribute('data-bc'), { format: 'EAN13', height: 48, margin: 4, fontSize: 13 }); } catch (e) {} }
+  }
+}
+
+function render() {
+  var abas = document.querySelectorAll('#nav [data-aba]');
+  for (var i = 0; i < abas.length; i++) abas[i].className = 'btn-tab' + (abas[i].getAttribute('data-aba') === E.aba ? ' active-' + E.aba : '');
+  var app = document.getElementById('app');
+  if (E.aba === 'caixa') { app.innerHTML = telaCaixa(); ligarCaixa(); }
+  else if (E.aba === 'cozinha') { app.innerHTML = telaKds('COZINHA'); ligarKds(); }
+  else if (E.aba === 'bar') { app.innerHTML = telaKds('BAR'); ligarKds(); }
+  else if (E.aba === 'abertas') { app.innerHTML = telaAbertas(); ligarCards(); }
+  else if (E.aba === 'finalizadas') { app.innerHTML = telaFinalizadas(); }
+  else { app.innerHTML = telaEtiquetas(); ligarEtiquetas(); }
+  if (JANELA) desenharJanela();
+}
+var navs = document.querySelectorAll('#nav [data-aba]');
+for (var n = 0; n < navs.length; n++) navs[n].onclick = function () { E.aba = this.getAttribute('data-aba'); salvar(); render(); };
+document.getElementById('btn-zerar').onclick = function () {
+  abrirModal('<h2 style="color:#facc15;">Zerar o teste?</h2><p style="color:#fff; margin-bottom:0.8rem;">Apaga comandas, cartões e finalizadas desta demonstração (só deste aparelho).</p><div class="linha"><button class="btn-lancar" id="z-ok">Zerar</button><button class="btn-branco" style="flex:1;" id="z-no">Cancelar</button></div>');
+  document.getElementById('z-ok').onclick = function () { E = novoEstado(); salvar(); fecharModal(); render(); };
+  document.getElementById('z-no').onclick = fecharModal;
+};
+document.getElementById('modal').onclick = function (e) { if (e.target === this) fecharModal(); };
+render();
+})();
+
+// ===================== ACESSO: só SUPREME (usa o mesmo login do sistema em lcbar.com.br/s/) =====================
+(function () {
+  if (document.documentElement.className.indexOf('travado') < 0) return;
+  var API = 'https://script.google.com/macros/s/AKfycbyawZahFXeytjgTj2-yId6TIQwF7RoSqF2alHUj4AF46Huhmsl4keW4bUm6sakf8p_M/exec';
+  var msg = document.getElementById('trava-msg');
+  function negar(t) { msg.innerHTML = t + '<br><br><a href="/s/" style="display:inline-block; background:#facc15; color:#000; padding:0.6rem 1rem; border-radius:0.5rem; border:2px solid #000; text-decoration:none;">Ir para o sistema</a>'; }
+  function liberar() { document.documentElement.className = document.documentElement.className.replace(/\s*travado/g, ''); }
+  function lerLS(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  var diaTrab = new Date(Date.now() - 6 * 3600 * 1000).toDateString(); // mesmo "dia de trabalho" do sistema (vira às 06:00)
+  var d = new Date(), mes = d.getFullYear() + '-' + (d.getMonth() + 1);
+  var gate = lerLS('lcb_gate1'), sess = lerLS('lcb_sessao2'), dev = (function () { try { return localStorage.getItem('lcb_dev') || ''; } catch (e) { return ''; } })();
+  if (!gate || !gate.email || gate.mes !== mes || !sess || !sess.chave || !sess.usuario || sess.dia !== diaTrab) {
+    negar('Entre no sistema com o seu usuário <b>SUPREME</b> neste aparelho e depois abra esta página de novo.'); return;
+  }
+  fetch(API + '?chave=' + encodeURIComponent(sess.chave) + '&usuario=' + encodeURIComponent(sess.usuario) + '&dev=' + encodeURIComponent(dev))
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (j && j.usuario && j.usuario.supreme && !j.negado) liberar();
+      else negar('Esta página de teste é só para o usuário <b>SUPREME</b>.');
+    })
+    .catch(function () { negar('Não deu para conferir o acesso (sem internet?). Tente de novo.'); });
+})();
+</script>
+</body>
+</html>
