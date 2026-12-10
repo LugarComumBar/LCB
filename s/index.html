@@ -1230,7 +1230,7 @@
             abrirEdicaoComanda_(sep, c);
         }
         function abrirEdicaoComanda_(sep, c) {
-            if (!estado.usuario || !estado.usuario.supreme) return;
+            if (!estado.usuario || !(estado.usuario.supreme || estado.usuario.admin)) return;
             estado.edicaoFechada = {
                 sep: sep, mesa: c.mesa, tchau: c.tchau, abertura: c.abertura || '',
                 itens: (c.itens || []).map(function(it) { return { produto: it.produto, qnt: Math.max(1, Number(it.qnt) || 1), obs: it.obs || '', pedidoEm: it.pedidoEm || '' }; }),
@@ -1449,7 +1449,7 @@
                             return '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; border-top:1px solid #ddd; padding:0.3rem 0; flex-wrap:wrap;">' +
                                 '<span style="font-size:0.85rem;">' + esc(rotuloChave(c.mesa)) + (c.forma ? ' · ' + esc(c.forma) : '') + ' — <b>' + brl(c.total) + '</b>' + (c.editado ? ' <span style="color:#b45309; font-weight:bold;">✏️ editada</span>' : '') + '</span>' +
                                 '<div style="display:flex; gap:0.4rem;">' +
-                                    (estado.usuario && estado.usuario.supreme && !ehVip(c.mesa) ? '<button onclick="abrirEdicaoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fde68a; border:2px solid #000; padding:0.2rem 0.6rem;">✏️</button>' : '') +
+                                    (estado.usuario && (estado.usuario.supreme || estado.usuario.admin) && !ehVip(c.mesa) ? '<button onclick="abrirEdicaoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fde68a; border:2px solid #000; padding:0.2rem 0.6rem;">✏️</button>' : '') +
                                     '<button onclick="imprimirComandaDeFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fff; border:2px solid #000; padding:0.2rem 0.6rem;">🖨️</button>' +
                                 '</div>' +
                             '</div>';
@@ -2219,7 +2219,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '03/12-O';
+        var VERSAO_SITE = '10/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4625,7 +4625,7 @@
                             '<div style="display:flex; flex-direction:column; gap:0.25rem;">' + linhasF + '</div>' +
                             '<div style="display:flex; gap:0.5rem; flex-wrap:wrap;"><button data-k="' + esc(f.k) + '" onclick="imprimirFinalizada(this.getAttribute(\'data-k\'))" style="background:#fff; border:2px solid #000; flex:1;">🖨️ Imprimir</button>' +
                             (f.pend ? '<span style="flex:1; font-size:0.8rem; align-self:center;">⏳ gravando na planilha…</span>' : '<button data-k="' + esc(f.k) + '" onclick="pdfFinalizada(this.getAttribute(\'data-k\'))" style="background:#fff; border:2px solid #000; flex:1;">📄 PDF (Drive)</button>') +
-                            (!ehVip(f.mesa) && !f.pend && estado.usuario && estado.usuario.supreme ? '<button data-k="' + esc(f.k) + '" onclick="abrirEdicaoFinalizada(this.getAttribute(\'data-k\'))" style="background:#fde68a; border:2px solid #000; flex:1;">✏️ Editar</button>' : '') +
+                            (!ehVip(f.mesa) && !f.pend && estado.usuario && (estado.usuario.supreme || estado.usuario.admin) ? '<button data-k="' + esc(f.k) + '" onclick="abrirEdicaoFinalizada(this.getAttribute(\'data-k\'))" style="background:#fde68a; border:2px solid #000; flex:1;">✏️ Editar</button>' : '') +
                             (!ehVip(f.mesa) && !f.pend && ((f.teste || f.forma === 'Teste') ? souDonoDoTeste(f) : souTeste()) ? '<button data-k="' + esc(f.k) + '" onclick="apagarFinalizada(this.getAttribute(\'data-k\'))" style="background:#7f1d1d; color:#fff; border:2px solid #000;">🗑️ Apagar</button>' : '') + '</div>' +
                         '</div>';
                     });
