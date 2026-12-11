@@ -493,6 +493,11 @@
                 : '<br><small>📝 ' + esc(obs) + '</small>';
         }
         function ehVip(chave) { return String(chave).indexOf('VIP-') === 0; }
+        // comanda VIP fixa de consumo interno dos funcionários: nunca mostra valor (nem aberta, nem fechada)
+        function ehVipInterno(chave) {
+            var n = String(chave || '').trim().toUpperCase();
+            return n === 'VIP-INTERNO' || n === 'VIP-INTERNA';
+        }
         function ehPessoa(chave) { return String(chave).indexOf(PREFIXO_PESSOA) === 0; }
         function limparNome(n) {
             return String(n || '').replace(/[.|<>&"'`=+@\\]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 30);
@@ -597,6 +602,8 @@
             return padKey(m.id);
         }
         function totalMesaObj(m) {
+            var idM = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            if (ehVipInterno(idM)) return 0; // consumo interno dos funcionários: valor sempre zerado, mesmo aberta
             var t = 0;
             for (var i = 0; i < m.itens.length; i++) t += m.itens[i].qnt * m.itens[i].preco;
             return t;
@@ -2259,7 +2266,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '11/12-A';
+        var VERSAO_SITE = '11/12-B';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
