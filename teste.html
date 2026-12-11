@@ -191,7 +191,10 @@ function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '
 function hora(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function totalDe(c) { return c.itens.reduce(function (s, it) { return s + it.preco * it.qtd; }, 0); }
 function acharComanda(id) { for (var i = 0; i < E.comandas.length; i++) if (E.comandas[i].id === id) return E.comandas[i]; return null; }
-function cartaoDaComanda(id) { for (var k in E.cartoes) if (E.cartoes[k] === id) return k; return ''; }
+// E.cartoes agora guarda uid (da tag NFC) -> NÚMERO da comanda (ex.: "007"), não o id da comanda aberta — é um
+// vínculo PERMANENTE, igual ao código de barras impresso: a mesma tag sempre representa o mesmo número, mesmo
+// depois de fechar e abrir de novo (007 -> 007.1 -> 007.2...).
+function cartaoDoNumero(num) { for (var k in E.cartoes) if (E.cartoes[k] === num) return k; return ''; }
 function normalizar(c) { return String(c || '').replace(/[\s:\-]/g, '').toUpperCase(); }
 
 var tToast;
@@ -223,20 +226,29 @@ function processarLeitura(bruto, origem) {
   bip(false); toast('Código ' + cod + ' não é um cartão de comanda'); render(); // só cartões de comanda (LCB###) são lidos
 }
 function lerCartao(uid) {
-  var id = E.cartoes[uid], c = id ? acharComanda(id) : null;
-  if (c) { bip(true); toast('💳 Comanda ' + c.num + ' — ' + c.nome); abrirJanela(c.id); return; }
-  if (id) delete E.cartoes[uid];
+  var num = E.cartoes[uid];
+  if (num) { lerCartaoComanda(+num); return; } // tag já vinculada: mesmo caminho de um cartão com código de barras
+  // tag nova: pergunta a qual comanda (número) ela vai ficar vinculada PRA SEMPRE
   bip(true);
-  abrirModal('<h2 style="color:#facc15;">💳 Cartão novo</h2><p style="color:#fff; margin-bottom:0.6rem; font-size:0.9rem;">Cartão <b>' + esc(uid) + '</b> não está em nenhuma comanda. Abrir comanda nova com ele:</p>' +
-    '<div class="form-grupo"><input id="m-nome" placeholder="Nome do cliente" autocomplete="off"><button class="btn-lancar" id="m-ok">Abrir comanda</button></div>' +
-    (E.comandas.length ? '<div class="form-grupo"><select id="m-vinc">' + E.comandas.map(function (c) { return '<option value="' + c.id + '">' + c.num + ' - ' + esc(c.nome) + '</option>'; }).join('') + '</select><button class="btn-branco" id="m-vinc-ok">Vincular a esta comanda</button></div>' : '') +
+  abrirModal('<h2 style="color:#facc15;">📶 Tag NFC nova</h2><p style="color:#fff; margin-bottom:0.6rem; font-size:0.9rem;">Essa tag ainda não representa nenhuma comanda. A qual número ela vai ficar vinculada (1 a ' + TOTAL_CARTOES + ')? Esse vínculo é permanente, igual ao código de barras do cartão impresso.</p>' +
+    '<div class="form-grupo"><input id="m-nfc-num" type="tel" inputmode="numeric" maxlength="3" placeholder="Ex.: 7" autocomplete="off">' +
+    '<div id="m-nfc-erro" style="display:none; background:#fff; color:#b91c1c; border:2px solid #b91c1c; border-radius:0.4rem; padding:0.3rem 0.5rem; font-weight:bold; font-size:0.85rem; margin:0.3rem 0;"></div>' +
+    '<button class="btn-lancar" id="m-nfc-ok">Vincular tag a esta comanda</button></div>' +
     '<button class="btn-branco" style="width:100%;" id="m-cancel">Cancelar</button>');
-  var nome = document.getElementById('m-nome'); setTimeout(function () { nome.focus(); }, 50);
-  function ok() { var n = nome.value.trim() || 'Cliente'; var c = abrirComanda(n); E.cartoes[uid] = c.id; salvar(); fecharModal(); toast('Comanda ' + c.num + ' aberta com o cartão'); abrirJanela(c.id); }
-  document.getElementById('m-ok').onclick = ok;
-  nome.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
-  var v = document.getElementById('m-vinc-ok');
-  if (v) v.onclick = function () { var cid = +document.getElementById('m-vinc').value; E.cartoes[uid] = cid; salvar(); fecharModal(); toast('Cartão vinculado'); abrirJanela(cid); };
+  var inp = document.getElementById('m-nfc-num'), erro = document.getElementById('m-nfc-erro');
+  setTimeout(function () { inp.focus(); }, 50);
+  inp.oninput = function () { erro.style.display = 'none'; };
+  function mostraErro(t) { erro.textContent = t; erro.style.display = 'block'; bip(false); inp.focus(); }
+  function ok() {
+    var v2 = parseInt(String(inp.value).replace(/\D/g, ''), 10);
+    if (!v2 || v2 < 1 || v2 > TOTAL_CARTOES) { mostraErro('Digite um número de 1 a ' + TOTAL_CARTOES + '.'); return; }
+    var n2 = pad3(v2), existente = cartaoDoNumero(n2);
+    if (existente && existente !== uid) { mostraErro('A comanda ' + n2 + ' já tem outra tag NFC vinculada.'); return; }
+    E.cartoes[uid] = n2; salvar(); fecharModal(); toast('📶 Tag vinculada pra sempre à comanda ' + n2);
+    lerCartaoComanda(v2);
+  }
+  document.getElementById('m-nfc-ok').onclick = ok;
+  inp.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
   document.getElementById('m-cancel').onclick = fecharModal;
 }
 // cartão do cliente com QR code / código de barras: o cartão 12 é sempre a comanda 012
@@ -405,7 +417,7 @@ var CORES_STATUS = { pendente: '#f472b6', preparando: '#f97316', pronto: '#4ade8
 var FORMAS_PAGAMENTO = ['Débito', 'Crédito', 'PIX', 'Dinheiro'];
 var JANELA = null, FECH = null, BUSCA = '';
 function cartaoComanda(c) {
-  var tot = totalDe(c), pend = c.itens.some(function (i) { return i.status !== 'entregue'; }), uid = cartaoDaComanda(c.id);
+  var tot = totalDe(c), pend = c.itens.some(function (i) { return i.status !== 'entregue'; }), uid = cartaoDoNumero(c.num);
   return '<div class="mesa-card' + (pend ? ' pendente' : '') + (E.ativa === c.id ? ' selecionada' : '') + '" data-com="' + c.id + '">' +
     '<div style="display:flex; justify-content:space-between; align-items:center;"><span class="num">' + rotulo(c) + '</span><span class="badge">' + '🏷️ ' + codCartao(+c.num) + (uid ? ' · NFC' : '') + '</span></div>' +
     '<div style="font-weight:bold;">' + esc(c.nome) + (c.tel ? ' <small style="font-weight:normal;">📞 ' + esc(c.tel) + '</small>' : '') + '</div>' +
@@ -424,7 +436,7 @@ function opcoesProduto() {
 function semAcento(t) { return String(t || '').normalize ? String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim() : String(t || '').toLowerCase(); }
 // janela da comanda (mesma do painel lateral do sistema): incluir produtos, itens, imprimir e Fechar Conta
 function htmlPainel(c, naJanela) {
-  var uid = cartaoDaComanda(c.id), total = totalDe(c), op = opcoesProduto();
+  var uid = cartaoDoNumero(c.num), total = totalDe(c), op = opcoesProduto();
   var lista = c.itens.length ? c.itens.map(function (it) {
     var ehCx = it.setor === 'CAIXA', st = it.status, sub = it.qtd * it.preco;
     var badge = ehCx ? '<span class="badge" style="background:' + CORES_STATUS[st === 'entregue' ? 'entregue' : 'pendente'] + '; display:inline-block; margin-top:2px;">CAIXA: ' + (st === 'entregue' ? 'ENTREGUE' : 'LIBERAR AGORA') + '</span>'
@@ -513,11 +525,12 @@ function desenharFechamento() {
   document.getElementById('f-volta').onclick = function () { FECH = null; fecharModal(); };
   document.getElementById('f-ok').onclick = function () {
     if (c.itens.length && !FECH.forma) { toast('Escolha a forma de pagamento'); return; }
-    var uid = cartaoDaComanda(c.id); if (uid) delete E.cartoes[uid];
+    // a tag NFC (se essa comanda tiver uma vinculada) NÃO é liberada aqui: o vínculo é permanente, igual ao
+    // código de barras — na próxima vez que alguém passar essa tag, ela abre esse mesmo número de novo.
     if (!E.usos) E.usos = {}; E.usos[c.num] = (E.usos[c.num] || 0) + 1; // comanda volta a ficar disponível; próxima vez será .1, .2...
     E.finalizadas.unshift({ num: rotulo(c), nome: c.nome, total: totalDe(c), itens: c.itens.length, pg: FECH.forma || '-', hora: Date.now() });
     E.comandas = E.comandas.filter(function (x) { return x.id !== c.id; }); E.ativa = null; FECH = null; salvar(); fecharModal();
-    toast('✅ Conta fechada · cartão liberado para outro cliente');
+    toast('✅ Conta fechada · comanda liberada para outro cliente');
     if (JANELA) fecharJanela(); else render();
   };
 }
