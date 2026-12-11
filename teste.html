@@ -217,6 +217,9 @@ function processarLeitura(bruto, origem) {
     lerCartaoComanda(nn); return;
   }
   if (/GOOGLE|HTTP/.test(cod)) { bip(false); toast('Esse é o QR de avaliação do Google. Aponte o leitor para o código de barras ao lado.'); render(); return; }
+  // tag NFC de verdade: não vem no formato "LCB###" (isso é só o código de barras impresso) — o próprio UID da
+  // tag vira a chave do cartão, igual ao cartão do cliente, só que vinculado por NFC em vez de código de barras.
+  if (origem === 'NFC') { lerCartao(cod); return; }
   bip(false); toast('Código ' + cod + ' não é um cartão de comanda'); render(); // só cartões de comanda (LCB###) são lidos
 }
 function lerCartao(uid) {
@@ -383,7 +386,7 @@ function htmlLeitor() {
   return '<div class="leitor"><div class="leitor-onda">📶</div>' +
     '<div class="leitor-txt"><b>Aguardando leitura…</b><small>Passe o código de barras do cartão do cliente para abrir a comanda' + (ultimaLeitura ? ' · última: ' + esc(ultimaLeitura) : '') + '</small></div>' +
     '<div class="leitor-manual"><input id="cod-manual" placeholder="Digitar nº ou código do cartão" autocomplete="off"><button class="btn-lancar" style="width:auto;" id="cod-ok">OK</button></div>' +
-    '<div class="leitor-botoes"><button class="btn-branco" id="b-cam">📷 Câmera</button><button class="btn-roxo" id="b-sim-c">🧪 Simular cartão do cliente</button></div></div>';
+    '<div class="leitor-botoes"><button class="btn-branco" id="b-cam">📷 Câmera</button><button class="btn-branco" id="b-nfc">📶 Ler NFC</button><button class="btn-roxo" id="b-sim-c">🧪 Simular cartão do cliente</button></div></div>';
 }
 function ligarLeitor() {
   var inp = document.getElementById('cod-manual');
@@ -391,6 +394,7 @@ function ligarLeitor() {
   document.getElementById('cod-ok').onclick = ok;
   inp.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
   document.getElementById('b-cam').onclick = abrirCamera;
+  document.getElementById('b-nfc').onclick = lerNfcCelular;
   document.getElementById('b-sim-c').onclick = function () {
     var at = E.ativa ? acharComanda(E.ativa) : null, n = 1;
     if (at && Math.random() < 0.5) n = +at.num; else while (comandaPorNum(pad3(n))) n++;
