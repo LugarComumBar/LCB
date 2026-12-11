@@ -345,12 +345,25 @@ document.addEventListener('keydown', function (e) {
 }, true);
 
 // ---- NFC do próprio celular (só Chrome no Android) ----
+// O Android/Chrome exige 1 toque do usuário pra LIGAR a escuta de NFC (não dá pra começar sozinho, é segurança
+// do navegador) — mas depois desse 1º toque, ela fica ouvindo sozinha: pode encostar tag depois de tag sem
+// precisar clicar de novo, enquanto essa aba continuar aberta e em primeiro plano.
+var nfcEscutando = false;
 function lerNfcCelular() {
   if (!('NDEFReader' in window)) { toast('Este aparelho/navegador não lê NFC direto. Use o leitor USB/Bluetooth ou o Chrome no Android.'); return; }
+  if (nfcEscutando) { toast('📶 Já está escutando — é só encostar a tag'); return; }
+  var btn = document.getElementById('b-nfc');
   try {
     var r = new window.NDEFReader();
-    r.scan().then(function () { toast('📶 Aproxime o cartão do celular'); }).catch(function (er) { toast('NFC bloqueado: ' + er.message); });
+    r.scan().then(function () {
+      nfcEscutando = true;
+      toast('📶 Ligado — encoste quantas tags quiser, sem precisar clicar de novo');
+      if (btn) { btn.textContent = '📶 Escutando…'; btn.style.background = '#4ade80'; }
+    }).catch(function (er) {
+      toast('NFC bloqueado: ' + er.message + ' — verifique se o NFC do aparelho está ligado');
+    });
     r.onreading = function (ev) { processarLeitura(ev.serialNumber, 'NFC'); };
+    r.onreadingerror = function () { toast('Não consegui ler essa tag, encoste de novo mais devagar'); };
   } catch (er) { toast('NFC indisponível: ' + er.message); }
 }
 
@@ -406,7 +419,9 @@ function ligarLeitor() {
   document.getElementById('cod-ok').onclick = ok;
   inp.onkeydown = function (e) { if (e.keyCode === 13) ok(); };
   document.getElementById('b-cam').onclick = abrirCamera;
-  document.getElementById('b-nfc').onclick = lerNfcCelular;
+  var btnNfc = document.getElementById('b-nfc');
+  btnNfc.onclick = lerNfcCelular;
+  if (nfcEscutando) { btnNfc.textContent = '📶 Escutando…'; btnNfc.style.background = '#4ade80'; } // sobrevive a um re-render da tela (o scan em si continua ativo)
   document.getElementById('b-sim-c').onclick = function () {
     var at = E.ativa ? acharComanda(E.ativa) : null, n = 1;
     if (at && Math.random() < 0.5) n = +at.num; else while (comandaPorNum(pad3(n))) n++;
