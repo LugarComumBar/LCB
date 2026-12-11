@@ -1483,8 +1483,11 @@
                     if (carregandoDet) comandasHtml = '<p style="font-size:0.85rem;">Carregando…</p>';
                     else if (det) {
                         comandasHtml = det.length ? det.map(function(c, idx) {
+                            var temAjuste = c.ajuste && Number(c.ajuste) > 0;
                             return '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; border-top:1px solid #ddd; padding:0.3rem 0; flex-wrap:wrap;">' +
-                                '<span style="font-size:0.85rem;">' + esc(rotuloChave(c.mesa)) + (c.forma ? ' · ' + esc(c.forma) : '') + ' — <b>' + brl(c.total) + '</b>' + (c.editado ? ' <span style="color:#b45309; font-weight:bold;">✏️ editada</span>' : '') + '</span>' +
+                                '<span style="font-size:0.85rem; flex-basis:100%;">' + esc(rotuloChave(c.mesa)) + (c.forma ? ' · ' + esc(c.forma) : '') + ' — <b>' + brl(c.total) + '</b>' + (c.editado ? ' <span style="color:#b45309; font-weight:bold;">✏️ editada</span>' : '') +
+                                (temAjuste ? '<br><span style="font-size:0.72rem; color:#92400e;">💰 Original: ' + brl(c.bruto || 0) + ' · ' + esc(c.ajusteTxt || 'Ajuste') + ' · Final: ' + brl(c.total) + '</span>' : '') +
+                                '</span>' +
                                 '<div style="display:flex; gap:0.4rem;">' +
                                     (estado.usuario && (estado.usuario.supreme || estado.usuario.admin) && !ehVip(c.mesa) ? '<button onclick="abrirEdicaoFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fde68a; border:2px solid #000; padding:0.2rem 0.6rem;">✏️</button>' : '') +
                                     '<button onclick="imprimirComandaDeFechamento(\'' + esc(d.separador).replace(/'/g, "\\'") + '\', ' + idx + ')" style="background:#fff; border:2px solid #000; padding:0.2rem 0.6rem;">🖨️</button>' +
@@ -2256,7 +2259,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '10/12-B';
+        var VERSAO_SITE = '11/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
