@@ -161,6 +161,7 @@
                     <button id="btn-aba-fechamentos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('fechamentos')">🏁 Fechamentos</button>
                     <button id="btn-aba-produtos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('produtos')">📦 Produtos</button>
                     <button class="btn-dia" id="btn-dia" style="width:100%;" onclick="fecharMenuAdmin(); finalizarDia()">🏁 Finalizar Dia</button>
+                    <a href="https://lcbar.com.br/s/?estacao=1" target="_blank" rel="noopener" class="btn-tab" style="width:100%; box-sizing:border-box; text-align:center; text-decoration:none; display:block;" onclick="fecharMenuAdmin()">🖨️ Estação de impressão</a>
                 </div>
             </div>
             <button id="btn-aba-logs" class="btn-tab" style="display:none;" onclick="mudarAba('logs')">🛡️ Logs</button>
@@ -2266,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '11/12-D';
+        var VERSAO_SITE = '11/12-E';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
