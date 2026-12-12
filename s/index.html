@@ -1481,7 +1481,7 @@
             imprimirResumoFechamentos_(lista.map(function(d) { return d.separador; }).join('||'), 'Resumo do período', rotuloPeriodo);
         }
         function fechamentosPaginaHtml() {
-            var F = estado.fechamentos, papel = lerConfig('papel', '80');
+            var F = estado.fechamentos, papel = '58';
             var lista = fechamentosFiltrados();
             var linhas = lista.map(function(d) {
                 var exp = !!F.expandido[d.separador], det = F.detalhes[d.separador];
@@ -1522,7 +1522,7 @@
                 '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
                     '<h2 style="color:#000;">🏁 Fechamentos: ' + lista.length + '</h2>' +
                     '<div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">' +
-                        '<label>Papel: <select onchange="mudarPapel(this.value)" style="width:auto;"><option value="80"' + (papel === '80' ? ' selected' : '') + '>80 mm</option><option value="58"' + (papel === '58' ? ' selected' : '') + '>58 mm</option></select></label>' +
+                        '<label>Papel: 58 mm</label>' +
                         '<select onchange="mudarFiltroFechamentos(this.value)" style="width:auto;">' +
                             '<option value="tudo"' + (F.filtro === 'tudo' ? ' selected' : '') + '>Todos</option>' +
                             '<option value="semana"' + (F.filtro === 'semana' ? ' selected' : '') + '>Última semana</option>' +
@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '12/12-A';
+        var VERSAO_SITE = '12/12-B';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4151,7 +4151,7 @@
         // versão em texto puro (sem HTML) do recibo, para a fila de impressão ler diretamente numa impressora,
         // sem precisar abrir navegador nenhum. Mesmo conteúdo e mesmo alinhamento esquerda/direita do htmlRecibo.
         function textoRecibo(c, tipo) {
-            var cols = lerConfig('papel', '80') === '58' ? 32 : 48;
+            var cols = 32;
             function pad(s, n) { s = String(s); return s.length >= n ? s.slice(0, Math.max(0, n)) : s + Array(n - s.length + 1).join(' '); }
             function centro(s) { s = String(s); if (s.length >= cols) return s; var e = Math.floor((cols - s.length) / 2); return Array(e + 1).join(' ') + s; }
             var linha = Array(cols + 1).join('-'), out = [];
@@ -4217,7 +4217,7 @@
 
         // tipo: 'FINAL' (comanda fechada) ou 'CONFERENCIA' (parcial, ainda aberta)
         function htmlRecibo(c, tipo) {
-            var larg = lerConfig('papel', '80') === '58' ? '42mm' : '62mm';
+            var larg = '42mm';
             var linhas = '';
             c.itens.forEach(function(it) {
                 var h = soHora(it.pedidoEm);
@@ -4254,7 +4254,7 @@
         }
         // Destino da impressão (por aparelho): "local" = imprime aqui; "fila" = manda para a impressora do bar (notebook)
         function imprimirHtml(html, titulo, texto) {
-            if (!ESTACAO && lerConfig('destino', 'local') === 'fila') { enviarParaFila(html, texto, titulo); return; }
+            if (!ESTACAO) { enviarParaFila(html, texto, titulo); return; }
             imprimirLocal(html);
         }
         function avisoRapido(txt, erro) {
@@ -4326,7 +4326,7 @@
 
         function usuarioAtualNome() { return USUARIO || ''; }
         function htmlResumoDia(r, fin) {
-            var larg = lerConfig('papel', '80') === '58' ? '42mm' : '62mm';
+            var larg = '42mm';
             var d = r.detalhe || { comandas: [], vip: [], porForma: {}, bar: { valor: 0 }, cozinha: { valor: 0 }, caixa: { valor: 0 }, aberto: [] };
             function lin(a, b, cls) { return '<div class="r' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
             function vf(k) { return (d.porForma[k] || { valor: 0 }).valor || 0; }
@@ -4694,7 +4694,7 @@
                             (!ehVip(f.mesa) && !f.pend && ((f.teste || f.forma === 'Teste') ? souDonoDoTeste(f) : souTeste()) ? '<button data-k="' + esc(f.k) + '" onclick="apagarFinalizada(this.getAttribute(\'data-k\'))" style="background:#7f1d1d; color:#fff; border:2px solid #000;">🗑️ Apagar</button>' : '') + '</div>' +
                         '</div>';
                     });
-                    var papel = lerConfig('papel', '80');
+                    var papel = '58';
                     main.innerHTML = '<div>' +
                         '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">' +
                             '<div><h2 style="color:#000;">✅ Comandas finalizadas: ' + estado.finalizadas.length + ' | ' + brl(totalFin) + '</h2>' +
@@ -4702,8 +4702,8 @@
                                 (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
                             '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
-                                '<label>Papel: <select onchange="mudarPapel(this.value)" style="width:auto;"><option value="80"' + (papel === '80' ? ' selected' : '') + '>80 mm</option><option value="58"' + (papel === '58' ? ' selected' : '') + '>58 mm</option></select></label>' +
-                                '<label>Imprimir em: <select onchange="mudarDestino(this.value)" style="width:auto;"><option value="local"' + (lerConfig('destino', 'local') === 'local' ? ' selected' : '') + '>Este aparelho</option><option value="fila"' + (lerConfig('destino', 'local') === 'fila' ? ' selected' : '') + '>Impressora do bar</option></select></label>' +
+                                '<label>Papel: 58 mm</label>' +
+                                '<label>Imprimir em: Impressora do bar</label>' +
                                 '<label><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarAutoImp(this)"' + (lerConfig('autoimp', '0') === '1' ? ' checked' : '') + ' style="width:auto;"> Imprimir ao fechar a conta</label>' +
                                 '<label title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema."><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarEstacaoFundo(this)"' + (lerConfig('estacaoFundo', '0') === '1' ? ' checked' : '') + '> 🖨️ Este aparelho imprime a fila em 2º plano</label>' +
                             '</div>' +
