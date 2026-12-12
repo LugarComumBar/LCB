@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '12/12-C';
+        var VERSAO_SITE = '12/12-D';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4702,8 +4702,11 @@
                                 (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
                             '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
-                                '<label style="font-weight:bold;">🖨️ PRONTO PARA IMPRIMIR</label>' +
-                                '<label title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema."><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarEstacaoFundo(this)"' + (lerConfig('estacaoFundo', '0') === '1' ? ' checked' : '') + '> Este aparelho imprime a fila em 2º plano</label>' +
+                                (function() { var ligado = lerConfig('estacaoFundo', '0') === '1';
+                                    return '<label style="display:flex; align-items:center; gap:0.4rem;" title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema.">' +
+                                        '<input type="checkbox" style="width:auto;" onchange="mudarEstacaoFundo(this)"' + (ligado ? ' checked' : '') + '>' +
+                                        '<span id="lbl-fila-fundo" style="' + (ligado ? 'background:#16a34a;color:#fff;padding:0.25rem 0.6rem;border-radius:0.4rem;font-weight:bold;' : 'font-weight:bold;') + '">🖨️ PRONTO PARA IMPRIMIR</span>' +
+                                    '</label>'; })() +
                             '</div>' +
                         '</div>' +
                         (finHtml ? '<div class="mesas-grid">' + finHtml + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhuma comanda finalizada hoje.</p>') +
@@ -4838,6 +4841,8 @@
         }
         function mudarEstacaoFundo(el) {
             gravarConfig('estacaoFundo', el.checked ? '1' : '0');
+            var lbl = document.getElementById('lbl-fila-fundo');
+            if (lbl) lbl.style.cssText = el.checked ? 'background:#16a34a;color:#fff;padding:0.25rem 0.6rem;border-radius:0.4rem;font-weight:bold;' : 'font-weight:bold;';
             if (el.checked) {
                 ligarFilaFundoSeConfigurado();
                 if (typeof avisoRapido === 'function') avisoRapido('🖨️ Este aparelho agora imprime a fila em segundo plano, em qualquer aba');
