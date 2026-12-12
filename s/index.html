@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '11/12-E';
+        var VERSAO_SITE = '12/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4705,6 +4705,7 @@
                                 '<label>Papel: <select onchange="mudarPapel(this.value)" style="width:auto;"><option value="80"' + (papel === '80' ? ' selected' : '') + '>80 mm</option><option value="58"' + (papel === '58' ? ' selected' : '') + '>58 mm</option></select></label>' +
                                 '<label>Imprimir em: <select onchange="mudarDestino(this.value)" style="width:auto;"><option value="local"' + (lerConfig('destino', 'local') === 'local' ? ' selected' : '') + '>Este aparelho</option><option value="fila"' + (lerConfig('destino', 'local') === 'fila' ? ' selected' : '') + '>Impressora do bar</option></select></label>' +
                                 '<label><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarAutoImp(this)"' + (lerConfig('autoimp', '0') === '1' ? ' checked' : '') + ' style="width:auto;"> Imprimir ao fechar a conta</label>' +
+                                '<label title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema."><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarEstacaoFundo(this)"' + (lerConfig('estacaoFundo', '0') === '1' ? ' checked' : '') + '> 🖨️ Este aparelho imprime a fila em 2º plano</label>' +
                             '</div>' +
                         '</div>' +
                         (finHtml ? '<div class="mesas-grid">' + finHtml + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhuma comanda finalizada hoje.</p>') +
@@ -4779,16 +4780,14 @@
         }
 
 
-        // ---------- estação de impressão (abrir com ?estacao=1 no notebook que tem a impressora) ----------
-        function iniciarEstacao() {
+        // ---------- fila de impressão (motor compartilhado: tela cheia ?estacao=1 OU segundo plano) ----------
+        var fundoFilaAtiva = false;
+        function iniciarFilaDeImpressao(idStatus, idUltima) {
             var impressas = 0, ocupado = false, fila = [], rodando = false;
-            document.querySelector('main').innerHTML = '<div style="text-align:center; color:#fff; padding:2rem;"><h1>🖨️ Estação de impressão</h1>' +
-                '<p style="font-size:1.1rem;">Deixe esta tela aberta. Os pedidos de impressão dos iPads saem aqui sozinhos.</p>' +
-                '<div id="est-status" style="font-size:1.5rem; font-weight:bold; margin:1.5rem 0;">Aguardando...</div>' +
-                '<div id="est-ultima" style="font-size:0.95rem;"></div></div>';
             function z(n) { return (n < 10 ? '0' : '') + n; }
             function marcar(txt, ok) {
-                var el = document.getElementById('est-status');
+                if (!idStatus) return;
+                var el = document.getElementById(idStatus);
                 if (el) { el.textContent = txt; el.style.color = ok ? '#bbf7d0' : '#fecaca'; }
             }
             function proximo() {
@@ -4797,8 +4796,9 @@
                 var j = fila.shift();
                 imprimirLocal(j.html);
                 impressas++;
+                if (!idStatus && typeof avisoRapido === 'function') avisoRapido('🖨️ Imprimindo: ' + (j.titulo || 'comanda'));
                 var d = new Date();
-                var u = document.getElementById('est-ultima');
+                var u = idUltima ? document.getElementById(idUltima) : null;
                 if (u) u.textContent = 'Última impressão: ' + (j.titulo || 'comanda') + ' às ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ' (total hoje: ' + impressas + ')';
                 setTimeout(function() { rodando = false; proximo(); }, 2500);
             }
@@ -4821,6 +4821,33 @@
             setInterval(buscar, 3000);
         }
 
+        // ---------- estação de impressão em tela cheia (abrir com ?estacao=1 no notebook que tem a impressora) ----------
+        function iniciarEstacao() {
+            document.querySelector('main').innerHTML = '<div style="text-align:center; color:#fff; padding:2rem;"><h1>🖨️ Estação de impressão</h1>' +
+                '<p style="font-size:1.1rem;">Deixe esta tela aberta. Os pedidos de impressão dos iPads saem aqui sozinhos.</p>' +
+                '<div id="est-status" style="font-size:1.5rem; font-weight:bold; margin:1.5rem 0;">Aguardando...</div>' +
+                '<div id="est-ultima" style="font-size:0.95rem;"></div></div>';
+            iniciarFilaDeImpressao('est-status', 'est-ultima');
+        }
+
+        // liga a fila de impressão em segundo plano neste aparelho (sem tela cheia), se a configuração estiver ligada
+        function ligarFilaFundoSeConfigurado() {
+            if (fundoFilaAtiva) return;
+            if (lerConfig('estacaoFundo', '0') === '1') {
+                fundoFilaAtiva = true;
+                iniciarFilaDeImpressao(null, null);
+            }
+        }
+        function mudarEstacaoFundo(el) {
+            gravarConfig('estacaoFundo', el.checked ? '1' : '0');
+            if (el.checked) {
+                ligarFilaFundoSeConfigurado();
+                if (typeof avisoRapido === 'function') avisoRapido('🖨️ Este aparelho agora imprime a fila em segundo plano, em qualquer aba');
+            } else if (typeof avisoRapido === 'function') {
+                avisoRapido('Desligado. Para parar agora, feche e abra o sistema de novo neste aparelho');
+            }
+        }
+
         // Só executa depois que o gate (pontos + e-mail/senha) deixar passar (ver início do script).
         function iniciarSistemaLCB() {
             if (ESTACAO) {
@@ -4832,6 +4859,7 @@
                 sincronizar();
                 setInterval(function() { if (estado.sincT && Date.now() - estado.sincT < 8000) return; sincronizar(); }, 3000);   // não empilha consultas quando o servidor está lento
                 setInterval(function() { estado.creditosCache = {}; renderizar(); }, 30000);   // atualiza o saldo de crédito mostrado nos cartões de tempos em tempos
+                ligarFilaFundoSeConfigurado();   // se este aparelho foi marcado como "imprime a fila em segundo plano", liga aqui, sem precisar da tela ?estacao=1
             }
         }
     </script>
