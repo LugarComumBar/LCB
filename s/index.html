@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '12/12-B';
+        var VERSAO_SITE = '12/12-C';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3597,7 +3597,7 @@
             }
             // recibo final (impressão automática ao fechar, se marcada) — inclui quem já pagou a própria parte antes
             var parciaisAlvo = (estado.pagamentosParciaisPorMesa && estado.pagamentosParciaisPorMesa[idAlvo]) || [];
-            if (lerConfig('autoimp', '0') === '1' && mesaObj.itens.length > 0) {
+            if (false && mesaObj.itens.length > 0) { // recurso "imprimir ao fechar" removido: recibo já é impresso na janela da comanda
                 var rcb = reciboDaMesa(mesaObj, forma, '', { desconto: desconto, creditoUsar: creditoUsar, saldoCredito: f.saldoCredito, parciais: parciaisAlvo }); if (teste) rcb.teste = true;
                 imprimirHtml(htmlRecibo(rcb, 'FINAL'), '', textoRecibo(rcb, 'FINAL'));
             }
@@ -4702,10 +4702,8 @@
                                 (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
                             '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
-                                '<label>Papel: 58 mm</label>' +
-                                '<label>Imprimir em: Impressora do bar</label>' +
-                                '<label><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarAutoImp(this)"' + (lerConfig('autoimp', '0') === '1' ? ' checked' : '') + ' style="width:auto;"> Imprimir ao fechar a conta</label>' +
-                                '<label title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema."><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarEstacaoFundo(this)"' + (lerConfig('estacaoFundo', '0') === '1' ? ' checked' : '') + '> 🖨️ Este aparelho imprime a fila em 2º plano</label>' +
+                                '<label style="font-weight:bold;">🖨️ PRONTO PARA IMPRIMIR</label>' +
+                                '<label title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema."><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" onchange="mudarEstacaoFundo(this)"' + (lerConfig('estacaoFundo', '0') === '1' ? ' checked' : '') + '> Este aparelho imprime a fila em 2º plano</label>' +
                             '</div>' +
                         '</div>' +
                         (finHtml ? '<div class="mesas-grid">' + finHtml + '</div>' : '<p style="color:#000; font-weight:bold; padding:2rem; text-align:center;">Nenhuma comanda finalizada hoje.</p>') +
