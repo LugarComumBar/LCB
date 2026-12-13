@@ -625,6 +625,17 @@
             var v = cfg.tipo === 'fixo' ? cfg.valor : Math.round(base * (cfg.valor / 100) * 100) / 100;
             return Math.max(0, v);
         }
+        // prévia do valor do Cover pra mostrar na lista de produtos (antes de marcar); mesmo cálculo, sem exigir que já esteja marcado
+        function coverValorPreview_(m) {
+            if (!(estado.coverConfig && estado.coverConfig.ativo)) return 0;
+            var idM = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            if (m.vip || ehVipInterno(idM)) return 0;
+            var cfg = estado.coverConfig, base = totalMesaObj(m);
+            var v = cfg.tipo === 'fixo' ? cfg.valor : Math.round(base * (cfg.valor / 100) * 100) / 100;
+            return Math.max(0, v);
+        }
+        // mesa do painel aberto no momento (usado pra decidir se o Cover entra na lista de produtos)
+        function mesaPainelAtual_() { return acharMesa(estado.mesaSelecionadaId); }
 
         // ---- modo TESTE (login Queen): pedidos marcados com [TESTE] na observação, mostrados em roxo com a etiqueta TESTE ----
         function souTeste() { return !!(estado.usuario && estado.usuario.supreme); } // papel supreme (coluna C da aba Key)
@@ -1651,7 +1662,7 @@
                 '</div>' +
                 (podeCover ? '<button onclick="salvarCoverConfig()" style="background:#22c55e; border:2px solid #000; margin-top:0.6rem; font-weight:800;"' + (U.salvando ? ' disabled' : '') + '>' + (U.salvando ? 'Salvando…' : '💾 Salvar') + '</button>'
                     : '<p style="font-size:0.78rem; color:#000; font-weight:bold; margin-top:0.5rem;">Só o admin pode alterar.</p>') +
-                '<p style="font-size:0.75rem; color:#000; margin-top:0.6rem;">Quando ativo, cada comanda aberta ganha a opção "🎤 Cover Artístico" — marque só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
+                '<p style="font-size:0.75rem; color:#000; margin-top:0.6rem;">Quando ativo, "🎤 Cover Artístico" aparece como 1º item na lista de produtos pra adicionar — selecione só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
             '</div>';
             return '<div><h2 style="color:#000; margin-bottom:0.75rem;">🛠️ ADMIN</h2>' +
                 '<div class="grid-cartoes">' + cards + '</div>' + coverBox + '</div>';
@@ -2229,6 +2240,15 @@
         // antigo de <option> do DOM, que podia ficar fora de sincronia com o que a pessoa estava digitando.
         function opcoesProdutoDados() {
             var lista = [];
+            var mesaAtual = mesaPainelAtual_();
+            if (mesaAtual) {
+                var idMAtual = String(mesaAtual.pessoa ? mesaAtual.id : (mesaAtual.idExibicao || mesaAtual.id));
+                var coverJaMarcado = (estado.coverMarcadas || []).indexOf(idMAtual) >= 0;
+                var coverPrev = coverValorPreview_(mesaAtual);
+                if (coverPrev > 0 && !coverJaMarcado) {
+                    lista.push({ nome: '__COVER__', bg: '#22c55e', texto: '🎤 Cover Artístico - ' + brl(coverPrev) });
+                }
+            }
             for (var c = 0; c < CARDAPIO.length; c++) {
                 var p = CARDAPIO[c];
                 var disp = estoqueDisponivel(p.nome);
@@ -2346,7 +2366,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-G';
+        var VERSAO_SITE = '13/12-H';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2968,7 +2988,17 @@
             if (!ov) capturarValoresFormulario();
             var idAlvo = ov ? ov.id : estado.mesaSelecionadaId;
             if (!idAlvo) return;
-            
+
+            if (!ov && estado.produtoSelecionadoCache === '__COVER__') { // "produto" especial: não é item de verdade, marca o Cover Artístico
+                var mesaCover = acharMesa(idAlvo);
+                if (!mesaCover) return;
+                var idMCover2 = String(mesaCover.pessoa ? mesaCover.id : (mesaCover.idExibicao || mesaCover.id));
+                estado.produtoSelecionadoCache = '';
+                estado.buscaProdutoCache = '';
+                alternarCoverMesa(idMCover2, true);
+                return;
+            }
+
             var prod = CARDAPIO.find(function(p) { return p.nome == (ov ? ov.produto : estado.produtoSelecionadoCache); });
             if (!prod || estoqueDisponivel(prod.nome) <= 0) {
                 alert('Selecione um produto na lista antes de lançar.');
@@ -4535,19 +4565,6 @@
         }
 
         // Painel lateral de uma comanda: lançar produtos, itens, imprimir e fechar (usado no Caixa e em Abertas)
-        function htmlCoverCheckboxMesa_(mesaSel) {
-            if (!(estado.coverConfig && estado.coverConfig.ativo)) return '';
-            var idM = String(mesaSel.pessoa ? mesaSel.id : (mesaSel.idExibicao || mesaSel.id));
-            if (mesaSel.vip || ehVipInterno(idM)) return '';
-            var marcado = (estado.coverMarcadas || []).indexOf(idM) >= 0;
-            var ocupado = estado.coverEnviando === idM;
-            return '<label style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem; border-radius:0.5rem; margin-bottom:0.75rem; cursor:pointer; ' +
-                (marcado ? 'background:#16a34a; color:#fff; font-weight:800;' : 'background:#fff; border:2px solid #000; color:#000;') + '">' +
-                '<input type="checkbox" style="width:auto;" ' + (marcado ? 'checked' : '') + (ocupado ? ' disabled' : '') +
-                ' onchange="alternarCoverMesa(\'' + esc(idM).replace(/'/g, "\\'") + '\', this.checked)">' +
-                '🎤 Cover Artístico' + (ocupado ? ' …' : '') +
-            '</label>';
-        }
         function alternarCoverMesa(id, marcar) {
             if (estado.coverEnviando) return;
             estado.coverEnviando = String(id);
@@ -4591,7 +4608,11 @@
             var coverValorPainel = coverValorMesaObj(mesaSel);
             if (coverValorPainel > 0) {
                 valorTotalComanda += coverValorPainel;
-                listaHtml += '<div class="item-row"><div><strong>🎤 Cover Artístico</strong></div><strong>' + brl(coverValorPainel) + '</strong></div>';
+                var idMCover = String(mesaSel.pessoa ? mesaSel.id : (mesaSel.idExibicao || mesaSel.id));
+                listaHtml += '<div class="item-row"><div><strong>🎤 Cover Artístico</strong></div>' +
+                    '<div style="display:flex; align-items:center; gap:0.5rem;"><strong>' + brl(coverValorPainel) + '</strong>' +
+                    (ehCont() ? '' : '<button onclick="event.stopPropagation(); alternarCoverMesa(\'' + esc(idMCover).replace(/'/g, "\\'") + '\', false)" title="Remover Cover Artístico" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>') +
+                    '</div></div>';
             }
 
             if (mesaSel.itens.length === 0) {
@@ -4642,7 +4663,6 @@
                     : '<div style="background: #facc15; border: 2px solid #000; padding: 0.5rem; border-radius: 0.5rem; margin-bottom: 1rem; text-align: center;">' +
                         '<strong style="font-size: 1rem;">Total Comanda: ' + brl(valorTotalComanda) + '</strong>' +
                       '</div>') +
-                htmlCoverCheckboxMesa_(mesaSel) +
                 (ehCont() ? '' : (tipoCampoTelefone(mesaSel) ? '<div style="background:#fff; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-bottom:0.75rem;">' + (tipoCampoTelefone(mesaSel) === 'mesa' ? '<label style="font-size:0.75rem;">Nome do cliente (opcional)</label><input type="text" id="input-nome-mesa" maxlength="40" autocomplete="off" value="' + esc(estado.nomeMesaCache || '') + '" oninput="sugerirNomeMesa(this.value)" style="width:100%; margin:0.25rem 0 0.4rem;"><div id="sug-mesa"></div>' : '') + '<label style="font-size:0.75rem;">Telefone do cliente (opcional, com DDD) — informe antes do 1º pedido</label><input type="tel" id="input-tel-pessoa" inputmode="numeric" maxlength="16" oninput="estado.telTocado = true" value="' + esc(estado.telNI ? '' : (estado.telCache || '')) + '" placeholder="Ex.: 11999998888"' + (estado.telNI ? ' disabled' : '') + ' style="width:100%; margin-top:0.25rem;"><label style="display:block; margin-top:0.4rem; font-size:0.85rem;"><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" id="tel-ni" onchange="telNaoInformado(this.checked)"' + (estado.telNI ? ' checked' : '') + '> Não informado (cliente não quis informar)</label></div>' : '')) +
                 (ehCont() ? '' :
                 '<div class="form-grupo">' +
