@@ -154,15 +154,8 @@
             <button id="btn-aba-abertas" class="btn-tab" onclick="mudarAba('abertas')">📋 Abertas</button>
             <button id="btn-aba-vip" class="btn-tab" onclick="mudarAba('vip')">⭐ VIPs</button>
             <button id="btn-aba-finalizadas" class="btn-tab" onclick="mudarAba('finalizadas')">✅ Finalizadas</button>
-            <div id="menu-admin-wrap" style="position:relative; display:none;">
-                <button id="btn-menu-admin" class="btn-tab" style="background:#facc15; font-weight:800;" onclick="alternarMenuAdmin()">🛠️ ADMIN ▾</button>
-                <div id="menu-admin-painel" style="display:none; position:absolute; top:110%; left:0; z-index:40; background:#fff; border:2px solid #000; border-radius:0.5rem; padding:0.4rem; flex-direction:column; gap:0.3rem; min-width:11rem; box-shadow:0 4px 10px rgba(0,0,0,0.35);">
-                    <button id="btn-aba-relatorios" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('relatorios')">📊 Relatórios</button>
-                    <button id="btn-aba-fechamentos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('fechamentos')">🏁 Fechamentos</button>
-                    <button id="btn-aba-produtos" class="btn-tab" style="display:none; width:100%;" onclick="fecharMenuAdmin(); mudarAba('produtos')">📦 Produtos</button>
-                    <button class="btn-dia" id="btn-dia" style="width:100%;" onclick="fecharMenuAdmin(); finalizarDia()">🏁 Finalizar Dia</button>
-                    <a href="https://lcbar.com.br/s/?estacao=1" target="_blank" rel="noopener" class="btn-tab" style="width:100%; box-sizing:border-box; text-align:center; text-decoration:none; display:block;" onclick="fecharMenuAdmin()">🖨️ Estação de impressão</a>
-                </div>
+            <div id="menu-admin-wrap" style="display:none;">
+                <button id="btn-aba-admin" class="btn-tab" style="background:#facc15; font-weight:800;" onclick="mudarAba('admin')">🛠️ ADMIN</button>
             </div>
             <button id="btn-aba-logs" class="btn-tab" style="display:none;" onclick="mudarAba('logs')">🛡️ Logs</button>
             <span id="info-usuario" class="sync-status" style="background:#fff;"></span>
@@ -812,12 +805,19 @@
                 finLista.forEach(function(f) {
                     if (f.valorFinal != null && Math.abs(f.valorFinal - f.total) > 0.004) {
                         f.bruto = f.total;
-                        var ajusteNum = Math.max(0, Number(f.ajusteValor) || 0);
-                        // desconto/crédito (ajusteValor, com o texto gravado na planilha) é uma parte da diferença; o resto
-                        // (se houver) é dinheiro já recebido antes via "Dividir conta" — mostrado à parte, nunca como desconto.
-                        f.descontoAplicado = Math.min(ajusteNum, f.bruto - f.valorFinal);
-                        f.descontoTxt = f.ajusteTxt || 'Desconto/crédito';
-                        f.pagoAntesFin = Math.max(0, f.bruto - f.valorFinal - f.descontoAplicado);
+                        var ajusteNum = Number(f.ajusteValor) || 0; // negativo = acréscimo (ex.: Cover Artístico), em vez de desconto
+                        if (ajusteNum > 0) {
+                            // desconto/crédito (ajusteValor, com o texto gravado na planilha) é uma parte da diferença; o resto
+                            // (se houver) é dinheiro já recebido antes via "Dividir conta" — mostrado à parte, nunca como desconto.
+                            f.descontoAplicado = Math.min(ajusteNum, f.bruto - f.valorFinal);
+                            f.descontoTxt = f.ajusteTxt || 'Desconto/crédito';
+                            f.pagoAntesFin = Math.max(0, f.bruto - f.valorFinal - f.descontoAplicado);
+                        } else if (ajusteNum < 0) {
+                            f.acrescimoAplicado = Math.max(0, f.valorFinal - f.bruto);
+                            f.acrescimoTxt = f.ajusteTxt || 'Acréscimo';
+                        } else {
+                            f.pagoAntesFin = Math.max(0, f.bruto - f.valorFinal);
+                        }
                         f.total = f.valorFinal;
                     }
                 });
@@ -912,6 +912,8 @@
                         if (data.clientes) estado.clientes = data.clientes;
                         if (data.telefones) estado.telefones = data.telefones;
                         if (data.pagamentosParciais) estado.pagamentosParciaisPorMesa = data.pagamentosParciais;
+                        if (data.coverConfig) estado.coverConfig = data.coverConfig;
+                        if (data.coverMarcadas) estado.coverMarcadas = data.coverMarcadas;
                         if (data.usuario) { estado.usuario = data.usuario; estado.versao = data.versao || 'antiga'; atualizarUsuario(); }
                         if (data.pedidos) {
                             limparFechando(data.pedidos);
@@ -962,7 +964,7 @@
                             // nada mudou desde a última consulta? não refaz a tela (poupa o iPad e evita piscar)
                             var sigNova = JSON.stringify([data.pedidos, CARDAPIO, data.frequentes, data.clientes, data.telefones, data.usuario, estado.versao,
                                 (estado.finPend || []).length, (estado.cancelPend || []).length, Object.keys(estado.fechando || {}).length, Object.keys(estado.vrOcultas || {}).length,
-                                estado.pessoasNovas.length, estado.mesasNovas.length, estado.abaAtiva, estado.mesaSelecionadaId]);
+                                estado.pessoasNovas.length, estado.mesasNovas.length, estado.abaAtiva, estado.mesaSelecionadaId, estado.coverConfig, estado.coverMarcadas]);
                             if (sigNova === estado.sigUlt && !estado.renderPend) return;
                             estado.sigUlt = sigNova;
                             processarPedidos();
@@ -1010,6 +1012,9 @@
             var btnPr = document.getElementById('btn-aba-produtos');
             if (btnPr) btnPr.className = "btn-tab " + (aba === 'produtos' ? 'active-logs' : '');
             if (aba === 'produtos' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; }
+            var btnAdm = document.getElementById('btn-aba-admin');
+            if (btnAdm) btnAdm.className = "btn-tab " + (aba === 'admin' ? 'active-logs' : '');
+            if (aba === 'admin' && !(estado.usuario && (estado.usuario.admin || ehCont() || estado.usuario.supreme))) { aba = estado.abaAtiva = 'caixa'; mudarAba('caixa'); return; }
             if (aba === 'vip' && estado.usuario && (estado.usuario.admin || souTeste())) carregarSaldosVip();
 
             renderizar();
@@ -1491,7 +1496,7 @@
                     if (carregandoDet) comandasHtml = '<p style="font-size:0.85rem;">Carregando…</p>';
                     else if (det) {
                         comandasHtml = det.length ? det.map(function(c, idx) {
-                            var temAjuste = c.ajuste && Number(c.ajuste) > 0;
+                            var temAjuste = c.ajuste && Number(c.ajuste) !== 0;
                             return '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; border-top:1px solid #ddd; padding:0.3rem 0; flex-wrap:wrap;">' +
                                 '<span style="font-size:0.85rem; flex-basis:100%;">' + esc(rotuloChave(c.mesa)) + (c.forma ? ' · ' + esc(c.forma) : '') + ' — <b>' + brl(c.total) + '</b>' + (c.editado ? ' <span style="color:#b45309; font-weight:bold;">✏️ editada</span>' : '') +
                                 (temAjuste ? '<br><span style="font-size:0.72rem; color:#92400e;">💰 Original: ' + brl(c.bruto || 0) + ' · ' + esc(c.ajusteTxt || 'Ajuste') + ' · Final: ' + brl(c.total) + '</span>' : '') +
@@ -1598,6 +1603,70 @@
                 })
                 .catch(function() { estado.produtosUi.salvandoNovo = false; alert('Falha de conexão ao incluir o produto.'); renderizar(); });
         }
+        function cardAdmin_(icone, titulo, desc, onclick, href) {
+            var abre = href ? (' href="' + href + '" target="_blank" rel="noopener"') : '';
+            var tag = href ? 'a' : 'div';
+            return '<' + tag + abre + (onclick ? ' onclick="' + onclick + '"' : '') +
+                ' class="mesa-card" style="cursor:pointer; height:auto; gap:0.35rem; text-decoration:none; color:inherit;">' +
+                '<div style="font-size:1.6rem;">' + icone + '</div>' +
+                '<strong style="color:#000;">' + titulo + '</strong>' +
+                '<span style="font-size:0.78rem; color:#555;">' + desc + '</span>' +
+                '</' + tag + '>';
+        }
+        function adminPaginaHtml() {
+            var podeCover = !!(estado.usuario && (estado.usuario.admin || estado.usuario.supreme));
+            var cfg = estado.coverConfig || { ativo: false, tipo: 'percent', valor: 0 };
+            if (!estado.coverUi || estado.coverUi.carregadoDe !== JSON.stringify(cfg)) {
+                estado.coverUi = { tipo: cfg.tipo, valor: cfg.valor ? String(cfg.valor).replace('.', ',') : '', salvando: false, carregadoDe: JSON.stringify(cfg) };
+            }
+            var U = estado.coverUi;
+            var cards = '' +
+                cardAdmin_('📊', 'Relatórios', 'Faturamento, 10% do faturamento e % de funcionários.', "mudarAba('relatorios')") +
+                cardAdmin_('🏁', 'Fechamentos', 'Histórico de dias já fechados, pra reimprimir ou conferir.', "mudarAba('fechamentos')") +
+                cardAdmin_('📦', 'Produtos', 'Cardápio, preços e estoque.', "mudarAba('produtos')") +
+                cardAdmin_('🏁', 'Finalizar Dia', 'Fecha o caixa de hoje e gera o PDF do dia.', "finalizarDia()") +
+                cardAdmin_('🖨️', 'Estação de impressão', 'Tela cheia pra imprimir comandas (abre em nova aba).', '', 'https://lcbar.com.br/s/?estacao=1');
+            var coverBox = '<div class="painel-lateral" style="margin-top:1.25rem; max-width:28rem;">' +
+                '<h3 style="color:#000;">🎤 Cover Artístico</h3>' +
+                '<label style="display:flex; align-items:center; gap:0.5rem; font-weight:bold; color:#000;">' +
+                    '<input type="checkbox" id="cover-ativo" ' + (cfg.ativo ? 'checked' : '') + (podeCover ? '' : ' disabled') + '> Cobrar Cover Artístico nas comandas' +
+                '</label>' +
+                '<div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">' +
+                    '<label style="flex:1 1 9rem;">Tipo<select id="cover-tipo" ' + (podeCover ? '' : 'disabled') + ' onchange="estado.coverUi.tipo=this.value; renderizar();">' +
+                        '<option value="percent"' + (U.tipo === 'fixo' ? '' : ' selected') + '>% do consumo</option>' +
+                        '<option value="fixo"' + (U.tipo === 'fixo' ? ' selected' : '') + '>Valor fixo (R$)</option>' +
+                    '</select></label>' +
+                    '<label style="flex:1 1 9rem;">' + (U.tipo === 'fixo' ? 'Valor (R$)' : 'Porcentagem (%)') +
+                        '<input id="cover-valor" type="text" inputmode="decimal" value="' + esc(U.valor || '') + '" ' + (podeCover ? '' : 'disabled') + ' oninput="estado.coverUi.valor=this.value"></label>' +
+                '</div>' +
+                (podeCover ? '<button onclick="salvarCoverConfig()" style="background:#22c55e; border:2px solid #000; margin-top:0.6rem; font-weight:800;"' + (U.salvando ? ' disabled' : '') + '>' + (U.salvando ? 'Salvando…' : '💾 Salvar') + '</button>'
+                    : '<p style="font-size:0.78rem; color:#666; margin-top:0.5rem;">Só o admin pode alterar.</p>') +
+                '<p style="font-size:0.75rem; color:#666; margin-top:0.6rem;">Quando ativo, cada comanda aberta ganha a opção "🎤 Cover Artístico" — marque só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
+            '</div>';
+            return '<div><h2 style="color:#000; margin-bottom:0.75rem;">🛠️ ADMIN</h2>' +
+                '<div class="grid-cartoes">' + cards + '</div>' + coverBox + '</div>';
+        }
+        function salvarCoverConfig() {
+            var ativoEl = document.getElementById('cover-ativo'), tipoEl = document.getElementById('cover-tipo'), valorEl = document.getElementById('cover-valor');
+            var ativo = ativoEl ? ativoEl.checked : false;
+            var tipo = tipoEl ? tipoEl.value : 'percent';
+            var valorNum = Number(String(valorEl ? valorEl.value : '0').replace(',', '.'));
+            if (ativo && !(valorNum > 0)) { alert('Digite um valor maior que zero.'); return; }
+            estado.coverUi.salvando = true; renderizar();
+            fetch(API_URL + '?acao=cover_config_salvar&ativo=' + (ativo ? '1' : '0') + '&tipo=' + encodeURIComponent(tipo) + '&valor=' + encodeURIComponent(valorNum || 0))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    estado.coverUi.salvando = false;
+                    if (r && r.result === 'success') {
+                        estado.coverConfig = r.config;
+                        estado.coverUi = null;
+                        avisoRapido('✅ Cover Artístico atualizado');
+                        sincronizar();
+                    } else { alert((r && r.error) || 'Não foi possível salvar.'); }
+                    renderizar();
+                })
+                .catch(function() { estado.coverUi.salvando = false; alert('Falha de conexão ao salvar.'); renderizar(); });
+        }
         function produtosPaginaHtml() {
             var U = estado.produtosUi, lista = produtosFiltrados();
             var cabecalho = '<div style="display:flex; align-items:center; gap:0.5rem; padding:0.35rem 0.5rem; border-bottom:2px solid #000; font-size:0.7rem; font-weight:bold; color:#666; text-transform:uppercase; letter-spacing:0.02em;">' +
@@ -1700,7 +1769,7 @@
             var liquido = G.total - (G.valorFuncionarios || 0);
             var cards = '<div class="rel-periodo-grid">' +
                 relatoriosKpiHtml('Faturamento', brl(G.total), (G.comandas || 0) + ' comanda(s)') +
-                relatoriosKpiHtml('Ticket médio', brl(G.ticketMedio || 0)) +
+                relatoriosKpiHtml('10% do faturamento', brl((G.total || 0) * 0.10)) +
                 relatoriosKpiHtml('Funcionários', brl(G.valorFuncionarios || 0), 'já salvo nos dias') +
                 relatoriosKpiHtml('Líquido', brl(liquido), 'faturamento − funcionários') +
             '</div>';
@@ -2267,7 +2336,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-A';
+        var VERSAO_SITE = '13/12-C';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3483,11 +3552,20 @@
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
             if (ajuste && ajuste.parciais && ajuste.parciais.length) c.parciais = ajuste.parciais;
             var desc = Math.max(0, Number(ajuste && ajuste.desconto) || 0), cred = Math.max(0, Number(ajuste && ajuste.creditoUsar) || 0);
-            if (desc || cred) {
+            var coverAtivo = !!(estado.coverConfig && estado.coverConfig.ativo) && !m.vip && !ehVipInterno(m.id) && (estado.coverMarcadas || []).indexOf(String(m.id)) >= 0;
+            var coverPrev = 0, coverTxtPrev = '';
+            if (coverAtivo) {
+                var cfgC = estado.coverConfig;
+                coverPrev = cfgC.tipo === 'fixo' ? cfgC.valor : Math.round(c.total * (cfgC.valor / 100) * 100) / 100;
+                coverTxtPrev = cfgC.tipo === 'fixo' ? 'fixo' : (String(cfgC.valor).replace('.', ',') + '% do consumo');
+            }
+            if (desc || cred || coverPrev > 0) {
                 c.bruto = c.total;
                 c.descontoAplicado = Math.min(desc, c.bruto);
                 c.creditoAplicado = Math.min(cred, Math.max(0, c.bruto - c.descontoAplicado));
-                c.total = c.bruto - c.descontoAplicado - c.creditoAplicado;
+                c.acrescimoAplicado = coverPrev;
+                c.acrescimoTxt = coverPrev > 0 ? ('Cover Artístico (' + coverTxtPrev + ')') : '';
+                c.total = c.bruto - c.descontoAplicado - c.creditoAplicado + coverPrev;
                 if (c.creditoAplicado > 0 && ajuste && ajuste.saldoCredito != null) {
                     c.creditoRestante = Math.max(0, (Number(ajuste.saldoCredito) || 0) - c.creditoAplicado);
                 }
@@ -4188,11 +4266,12 @@
                 c.parciais.forEach(function(p) { out.push(p.nome + ' - ' + brl(p.valor) + (p.forma ? ' (' + p.forma + ')' : '') + ' as ' + soHora(p.hora)); });
                 out.push(linha);
             }
-            if (c.descontoAplicado || c.creditoAplicado) {
+            if (c.descontoAplicado || c.creditoAplicado || c.acrescimoAplicado) {
                 var subVal = brl(c.bruto);
                 out.push(pad('Subtotal', Math.max(1, cols - subVal.length)) + subVal);
                 if (c.descontoAplicado) { var dVal = '-' + brl(c.descontoAplicado); out.push(pad('Desconto', Math.max(1, cols - dVal.length)) + dVal); }
                 if (c.creditoAplicado) { var cVal = '-' + brl(c.creditoAplicado); out.push(pad('Credito usado', Math.max(1, cols - cVal.length)) + cVal); }
+                if (c.acrescimoAplicado) { var aVal = '+' + brl(c.acrescimoAplicado); out.push(pad(c.acrescimoTxt || 'Acrescimo', Math.max(1, cols - aVal.length)) + aVal); }
             } else if (c.ajuste) {
                 // comanda de um dia já fechado (vem de detalhe_fechamento), com desconto/edição/crédito: mostra
                 // o valor original antes do ajuste, pra ficar claro de onde veio a diferença até o valor final
@@ -4245,10 +4324,11 @@
                         return '<div class="r"><span>' + esc(p.nome) + (p.forma ? ' (' + esc(p.forma) + ')' : '') + '</span><span>' + brl(p.valor) + ' · ' + esc(soHora(p.hora)) + '</span></div>';
                     }).join('') + '<hr>'
                     : '') +
-                ((c.descontoAplicado || c.creditoAplicado) ?
+                ((c.descontoAplicado || c.creditoAplicado || c.acrescimoAplicado) ?
                     '<div class="r"><span>Subtotal</span><span>' + brl(c.bruto) + '</span></div>' +
                     (c.descontoAplicado ? '<div class="r"><span>Desconto</span><span>-' + brl(c.descontoAplicado) + '</span></div>' : '') +
-                    (c.creditoAplicado ? '<div class="r"><span>Crédito usado</span><span>-' + brl(c.creditoAplicado) + '</span></div>' : '')
+                    (c.creditoAplicado ? '<div class="r"><span>Crédito usado</span><span>-' + brl(c.creditoAplicado) + '</span></div>' : '') +
+                    (c.acrescimoAplicado ? '<div class="r"><span>' + esc(c.acrescimoTxt || 'Acréscimo') + '</span><span>+' + brl(c.acrescimoAplicado) + '</span></div>' : '')
                     : (c.ajuste ?
                     '<div class="r"><span>Valor original</span><span>' + brl(c.bruto) + '</span></div>' +
                     (c.ajusteTxt ? '<div style="font-size:10px;">' + esc(c.ajusteTxt) + '</div>' : '')
@@ -4378,7 +4458,7 @@
                 '<hr>' + lin('Vendas Cozinha', brl((d.cozinha || {}).valor || 0)) + lin('Vendas Bar', brl((d.bar || {}).valor || 0)) + lin('Vendas Caixa', brl((d.caixa || {}).valor || 0)) +
                 (descontosResumo.length ? '<hr>' + lin('Descontos dados', brl(totalDescontosResumo), 'b') + descontosResumo.map(function(f) { return lin(rotuloChave(f.mesa), '-' + brl(f.descontoAplicado)); }).join('') : '') +
                 (ajustesResumo.length ? '<hr>' + lin('Descontos/edições', brl(totalAjustesResumo), 'b') + ajustesResumo.map(function(g) {
-                    return lin(esc(g.mesa), '-' + brl(g.ajuste)) +
+                    return lin(esc(g.mesa), (g.ajuste > 0 ? '-' : '+') + brl(Math.abs(g.ajuste))) +
                         '<div style="font-size:10px;">' + (g.ajusteTxt ? esc(g.ajusteTxt) + ' · ' : '') + 'original ' + brl(g.bruto) + ' → final ' + brl(g.final) + '</div>';
                 }).join('') : '') +
                 '<div style="height:8mm"></div></body></html>';
@@ -4445,6 +4525,35 @@
         }
 
         // Painel lateral de uma comanda: lançar produtos, itens, imprimir e fechar (usado no Caixa e em Abertas)
+        function htmlCoverCheckboxMesa_(mesaSel) {
+            if (!(estado.coverConfig && estado.coverConfig.ativo)) return '';
+            if (mesaSel.vip || ehVipInterno(mesaSel.id)) return '';
+            var marcado = (estado.coverMarcadas || []).indexOf(String(mesaSel.id)) >= 0;
+            var ocupado = estado.coverEnviando === String(mesaSel.id);
+            return '<label style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem; border-radius:0.5rem; margin-bottom:0.75rem; cursor:pointer; ' +
+                (marcado ? 'background:#16a34a; color:#fff; font-weight:800;' : 'background:#fff; border:2px solid #000; color:#000;') + '">' +
+                '<input type="checkbox" style="width:auto;" ' + (marcado ? 'checked' : '') + (ocupado ? ' disabled' : '') +
+                ' onchange="alternarCoverMesa(\'' + esc(mesaSel.id).replace(/'/g, "\\'") + '\', this.checked)">' +
+                '🎤 Cover Artístico' + (ocupado ? ' …' : '') +
+            '</label>';
+        }
+        function alternarCoverMesa(id, marcar) {
+            if (estado.coverEnviando) return;
+            estado.coverEnviando = String(id);
+            estado.coverMarcadas = estado.coverMarcadas || [];
+            if (marcar) { if (estado.coverMarcadas.indexOf(String(id)) < 0) estado.coverMarcadas.push(String(id)); }
+            else { estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); }); }
+            renderizar();
+            fetch(API_URL + '?acao=' + (marcar ? 'cover_marcar' : 'cover_desmarcar') + '&mesa=' + encodeURIComponent(id))
+                .then(function(res) { return res.json(); })
+                .then(function(r) {
+                    estado.coverEnviando = null;
+                    if (!(r && r.result === 'success')) { alert((r && r.error) || 'Não foi possível atualizar o Cover Artístico.'); }
+                    sincronizar();
+                    renderizar();
+                })
+                .catch(function() { estado.coverEnviando = null; alert('Falha de conexão.'); renderizar(); });
+        }
         function htmlPainelMesa(mesaSel) {
             // comanda de pessoa já cadastrada com telefone na planilha: preenche o campo sozinho (também quando a lista de clientes chega depois)
             try {
@@ -4504,6 +4613,7 @@
                     : '<div style="background: #facc15; border: 2px solid #000; padding: 0.5rem; border-radius: 0.5rem; margin-bottom: 1rem; text-align: center;">' +
                         '<strong style="font-size: 1rem;">Total Comanda: ' + brl(valorTotalComanda) + '</strong>' +
                       '</div>') +
+                htmlCoverCheckboxMesa_(mesaSel) +
                 (ehCont() ? '' : (tipoCampoTelefone(mesaSel) ? '<div style="background:#fff; border:2px solid #000; border-radius:0.5rem; padding:0.5rem; margin-bottom:0.75rem;">' + (tipoCampoTelefone(mesaSel) === 'mesa' ? '<label style="font-size:0.75rem;">Nome do cliente (opcional)</label><input type="text" id="input-nome-mesa" maxlength="40" autocomplete="off" value="' + esc(estado.nomeMesaCache || '') + '" oninput="sugerirNomeMesa(this.value)" style="width:100%; margin:0.25rem 0 0.4rem;"><div id="sug-mesa"></div>' : '') + '<label style="font-size:0.75rem;">Telefone do cliente (opcional, com DDD) — informe antes do 1º pedido</label><input type="tel" id="input-tel-pessoa" inputmode="numeric" maxlength="16" oninput="estado.telTocado = true" value="' + esc(estado.telNI ? '' : (estado.telCache || '')) + '" placeholder="Ex.: 11999998888"' + (estado.telNI ? ' disabled' : '') + ' style="width:100%; margin-top:0.25rem;"><label style="display:block; margin-top:0.4rem; font-size:0.85rem;"><input type="checkbox" style="width:auto; display:inline-block; margin-right:0.4rem;" id="tel-ni" onchange="telNaoInformado(this.checked)"' + (estado.telNI ? ' checked' : '') + '> Não informado (cliente não quis informar)</label></div>' : '')) +
                 (ehCont() ? '' :
                 '<div class="form-grupo">' +
@@ -4675,6 +4785,8 @@
                     main.innerHTML = fechamentosPaginaHtml();
                 } else if (estado.abaAtiva === 'produtos') {
                     main.innerHTML = produtosPaginaHtml();
+                } else if (estado.abaAtiva === 'admin') {
+                    main.innerHTML = adminPaginaHtml();
                 } else if (estado.abaAtiva === 'finalizadas') {
                     var finHtml = '', totalFin = 0, porForma = {}, descontosFin = [], totalDescontosFin = 0;
                     estado.finalizadas.forEach(function(f) {
@@ -4686,9 +4798,10 @@
                         }).join('');
                         finHtml += '<div class="mesa-card' + (f.teste || f.forma === 'Teste' ? ' teste' : '') + '" style="height:auto; gap:0.5rem; cursor:default;">' +
                             '<div style="display:flex; justify-content:space-between;"><strong>' + (ehVip(f.mesa) ? '⭐ ' : '') + esc(rotuloChave(f.mesa)) + clienteDaMesaFin(f) + '</strong>' + (f.teste || f.forma === 'Teste' ? etiquetaTeste() : '') + '<strong>' + brl(f.total) + '</strong></div>' +
-                            ((f.descontoAplicado > 0 || f.pagoAntesFin > 0) ? '<div style="font-size:0.78rem; color:#0369a1;">' +
+                            ((f.descontoAplicado > 0 || f.pagoAntesFin > 0 || f.acrescimoAplicado > 0) ? '<div style="font-size:0.78rem; color:#0369a1;">' +
                                 '<div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>' + brl(f.bruto) + '</span></div>' +
                                 (f.descontoAplicado > 0 ? '<div style="display:flex; justify-content:space-between;"><span>' + esc(f.descontoTxt) + '</span><span>-' + brl(f.descontoAplicado) + '</span></div>' : '') +
+                                (f.acrescimoAplicado > 0 ? '<div style="display:flex; justify-content:space-between;"><span>' + esc(f.acrescimoTxt) + '</span><span>+' + brl(f.acrescimoAplicado) + '</span></div>' : '') +
                                 (f.pagoAntesFin > 0 ? '<div style="display:flex; justify-content:space-between;"><span>Pago antes (dividir conta)</span><span>-' + brl(f.pagoAntesFin) + '</span></div>' : '') +
                             '</div>' : '') +
                             (f.editado ? '<div style="font-size:0.78rem; color:#b45309; font-weight:bold;">✏️ Editada' + (f.editeNota ? ': ' + esc(f.editeNota) : '') + '</div>' : '') +
