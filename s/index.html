@@ -1636,9 +1636,9 @@
         }
         function adminPaginaHtml() {
             var podeCover = !!(estado.usuario && (estado.usuario.admin || estado.usuario.supreme));
-            var cfg = estado.coverConfig || { ativo: false, tipo: 'percent', valor: 0 };
+            var cfg = estado.coverConfig || { ativo: false, tipo: 'percent', valor: 0, nome: 'Cover Artístico' };
             if (!estado.coverUi || estado.coverUi.carregadoDe !== JSON.stringify(cfg)) {
-                estado.coverUi = { tipo: cfg.tipo, valor: cfg.valor ? String(cfg.valor).replace('.', ',') : '', salvando: false, carregadoDe: JSON.stringify(cfg) };
+                estado.coverUi = { tipo: cfg.tipo, valor: cfg.valor ? String(cfg.valor).replace('.', ',') : '', nome: cfg.nome || 'Cover Artístico', salvando: false, carregadoDe: JSON.stringify(cfg) };
             }
             var U = estado.coverUi;
             var cards = '' +
@@ -1648,9 +1648,11 @@
                 cardAdmin_('🏁', 'Finalizar Dia', 'Fecha o caixa de hoje e gera o PDF do dia.', "finalizarDia()") +
                 cardAdmin_('🖨️', 'Estação de impressão', 'Tela cheia pra imprimir comandas (abre em nova aba).', '', 'https://lcbar.com.br/s/?estacao=1');
             var coverBox = '<div class="painel-lateral" style="margin-top:1.25rem; max-width:28rem;">' +
-                '<h3 style="color:#000;">🎤 Cover Artístico</h3>' +
+                '<h3 style="color:#000;">🎤 ' + esc(cfg.nome || 'Cover Artístico') + '</h3>' +
+                '<label style="display:block; font-weight:bold; color:#000; margin-bottom:0.6rem;">Nome (aparece pro cliente e na comanda — pode trocar em dias especiais, ex.: "Feijoada Solidária")' +
+                    '<input id="cover-nome" type="text" maxlength="40" value="' + esc(U.nome || '') + '" ' + (podeCover ? '' : 'disabled') + ' oninput="estado.coverUi.nome=this.value" style="margin-top:0.25rem;"></label>' +
                 '<label style="display:flex; align-items:center; gap:0.5rem; font-weight:bold; color:#000;">' +
-                    '<input type="checkbox" id="cover-ativo" ' + (cfg.ativo ? 'checked' : '') + (podeCover ? '' : ' disabled') + '> Cobrar Cover Artístico nas comandas' +
+                    '<input type="checkbox" id="cover-ativo" ' + (cfg.ativo ? 'checked' : '') + (podeCover ? '' : ' disabled') + '> Cobrar ' + esc(cfg.nome || 'Cover Artístico') + ' nas comandas' +
                 '</label>' +
                 '<div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">' +
                     '<label style="flex:1 1 9rem;">Tipo<select id="cover-tipo" ' + (podeCover ? '' : 'disabled') + ' onchange="estado.coverUi.tipo=this.value; renderizar();">' +
@@ -1662,26 +1664,27 @@
                 '</div>' +
                 (podeCover ? '<button onclick="salvarCoverConfig()" style="background:#22c55e; border:2px solid #000; margin-top:0.6rem; font-weight:800;"' + (U.salvando ? ' disabled' : '') + '>' + (U.salvando ? 'Salvando…' : '💾 Salvar') + '</button>'
                     : '<p style="font-size:0.78rem; color:#000; font-weight:bold; margin-top:0.5rem;">Só o admin pode alterar.</p>') +
-                '<p style="font-size:0.75rem; color:#000; margin-top:0.6rem;">Quando ativo, "🎤 Cover Artístico" aparece como 1º item na lista de produtos pra adicionar — selecione só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
+                '<p style="font-size:0.75rem; color:#000; margin-top:0.6rem;">Quando ativo, "' + esc(cfg.nome || 'Cover Artístico') + '" aparece como 1º item na lista de produtos pra adicionar — selecione só depois que o cliente aprovar. O valor entra no fechamento com essa descrição.</p>' +
             '</div>';
             return '<div><h2 style="color:#000; margin-bottom:0.75rem;">🛠️ ADMIN</h2>' +
                 '<div class="grid-cartoes">' + cards + '</div>' + coverBox + '</div>';
         }
         function salvarCoverConfig() {
-            var ativoEl = document.getElementById('cover-ativo'), tipoEl = document.getElementById('cover-tipo'), valorEl = document.getElementById('cover-valor');
+            var ativoEl = document.getElementById('cover-ativo'), tipoEl = document.getElementById('cover-tipo'), valorEl = document.getElementById('cover-valor'), nomeEl = document.getElementById('cover-nome');
             var ativo = ativoEl ? ativoEl.checked : false;
             var tipo = tipoEl ? tipoEl.value : 'percent';
             var valorNum = Number(String(valorEl ? valorEl.value : '0').replace(',', '.'));
+            var nome = String(nomeEl ? nomeEl.value : '').trim() || 'Cover Artístico';
             if (ativo && !(valorNum > 0)) { alert('Digite um valor maior que zero.'); return; }
             estado.coverUi.salvando = true; renderizar();
-            fetch(API_URL + '?acao=cover_config_salvar&ativo=' + (ativo ? '1' : '0') + '&tipo=' + encodeURIComponent(tipo) + '&valor=' + encodeURIComponent(valorNum || 0))
+            fetch(API_URL + '?acao=cover_config_salvar&ativo=' + (ativo ? '1' : '0') + '&tipo=' + encodeURIComponent(tipo) + '&valor=' + encodeURIComponent(valorNum || 0) + '&nome=' + encodeURIComponent(nome))
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     estado.coverUi.salvando = false;
                     if (r && r.result === 'success') {
                         estado.coverConfig = r.config;
                         estado.coverUi = null;
-                        avisoRapido('✅ Cover Artístico atualizado');
+                        avisoRapido('✅ ' + (r.config && r.config.nome ? r.config.nome : 'Cover Artístico') + ' atualizado');
                         sincronizar();
                     } else { alert((r && r.error) || 'Não foi possível salvar.'); }
                     renderizar();
@@ -2246,7 +2249,8 @@
                 var coverJaMarcado = (estado.coverMarcadas || []).indexOf(idMAtual) >= 0;
                 var coverPrev = coverValorPreview_(mesaAtual);
                 if (coverPrev > 0 && !coverJaMarcado) {
-                    lista.push({ nome: '__COVER__', bg: '#22c55e', texto: '🎤 Cover Artístico - ' + brl(coverPrev) });
+                    var coverNomeOp = (estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico';
+                    lista.push({ nome: '__COVER__', bg: '#22c55e', texto: '🎤 ' + coverNomeOp + ' - ' + brl(coverPrev) });
                 }
             }
             for (var c = 0; c < CARDAPIO.length; c++) {
@@ -2366,7 +2370,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-H';
+        var VERSAO_SITE = '13/12-I';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3354,9 +3358,13 @@
             if (!el || !f) return;
             var m = acharMesa(f.id);
             if (!m) { fecharJanelaFechamento(); return; }
-            var linhas = m.itens.map(function(it) {
+            var coverValorFech = coverValorMesaObj(m);
+            var linhasCover = coverValorFech > 0
+                ? ['<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem; font-weight:bold;"><span>🎤 ' + esc((estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico') + '</span><span>' + brl(coverValorFech) + '</span></div>']
+                : [];
+            var linhas = linhasCover.concat(m.itens.map(function(it) {
                 return '<div style="display:flex; justify-content:space-between; gap:0.5rem; font-size:0.85rem;"><span>' + it.qnt + 'x ' + esc(it.produto) + '</span><span>' + brl(it.qnt * it.preco) + '</span></div>';
-            }).join('') || '<div style="font-size:0.85rem;">Sem itens lançados.</div>';
+            })).join('') || '<div style="font-size:0.85rem;">Sem itens lançados.</div>';
             var teste = (souTeste() || ehMesaTesteFixa(m.id) || ehMesaTesteFixa(m.idExibicao)) && mesaTeste(m);
             var precisaForma = m.itens.length > 0 && !teste; // comanda de teste: pagamento opcional
             // desconto/crédito calculados ANTES dos botões de forma, pra já nascerem desabilitados quando o crédito cobre tudo
@@ -3604,7 +3612,7 @@
                 c.descontoAplicado = Math.min(desc, c.bruto);
                 c.creditoAplicado = Math.min(cred, Math.max(0, c.bruto - c.descontoAplicado));
                 c.acrescimoAplicado = coverPrev;
-                c.acrescimoTxt = coverPrev > 0 ? ('Cover Artístico (' + coverTxtPrev + ')') : '';
+                c.acrescimoTxt = coverPrev > 0 ? (((estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico') + ' (' + coverTxtPrev + ')') : '';
                 c.total = c.bruto - c.descontoAplicado - c.creditoAplicado + coverPrev;
                 if (c.creditoAplicado > 0 && ajuste && ajuste.saldoCredito != null) {
                     c.creditoRestante = Math.max(0, (Number(ajuste.saldoCredito) || 0) - c.creditoAplicado);
@@ -4609,9 +4617,10 @@
             if (coverValorPainel > 0) {
                 valorTotalComanda += coverValorPainel;
                 var idMCover = String(mesaSel.pessoa ? mesaSel.id : (mesaSel.idExibicao || mesaSel.id));
-                listaHtml += '<div class="item-row"><div><strong>🎤 Cover Artístico</strong></div>' +
+                var coverNomePainel = (estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico';
+                listaHtml += '<div class="item-row"><div><strong>🎤 ' + esc(coverNomePainel) + '</strong></div>' +
                     '<div style="display:flex; align-items:center; gap:0.5rem;"><strong>' + brl(coverValorPainel) + '</strong>' +
-                    (ehCont() ? '' : '<button onclick="event.stopPropagation(); alternarCoverMesa(\'' + esc(idMCover).replace(/'/g, "\\'") + '\', false)" title="Remover Cover Artístico" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>') +
+                    (ehCont() ? '' : '<button onclick="event.stopPropagation(); alternarCoverMesa(\'' + esc(idMCover).replace(/'/g, "\\'") + '\', false)" title="Remover ' + esc(coverNomePainel) + '" style="background:#fff; border:2px solid #000; padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>') +
                     '</div></div>';
             }
 
