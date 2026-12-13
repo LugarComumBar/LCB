@@ -2336,7 +2336,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-D';
+        var VERSAO_SITE = '13/12-E';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4548,11 +4548,24 @@
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     estado.coverEnviando = null;
-                    if (!(r && r.result === 'success')) { alert((r && r.error) || 'Não foi possível atualizar o Cover Artístico.'); }
-                    sincronizar();
+                    if (r && r.result === 'success') {
+                        if (r.coverMarcadas) estado.coverMarcadas = r.coverMarcadas; // lista oficial do servidor: evita desencontro com outra atualização em andamento
+                    } else {
+                        // servidor não confirmou: desfaz o otimista
+                        if (marcar) estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); });
+                        else if (estado.coverMarcadas.indexOf(String(id)) < 0) estado.coverMarcadas.push(String(id));
+                        alert((r && r.error) || 'Não foi possível atualizar o Cover Artístico.');
+                    }
                     renderizar();
+                    sincronizar();
                 })
-                .catch(function() { estado.coverEnviando = null; alert('Falha de conexão.'); renderizar(); });
+                .catch(function() {
+                    estado.coverEnviando = null;
+                    if (marcar) estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); });
+                    else if (estado.coverMarcadas.indexOf(String(id)) < 0) estado.coverMarcadas.push(String(id));
+                    alert('Falha de conexão.');
+                    renderizar();
+                });
         }
         function htmlPainelMesa(mesaSel) {
             // comanda de pessoa já cadastrada com telefone na planilha: preenche o campo sozinho (também quando a lista de clientes chega depois)
