@@ -2346,7 +2346,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-F';
+        var VERSAO_SITE = '13/12-G';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2900,7 +2900,7 @@
             return false;
         }
         // produtos que podem somar em 1 linha quando repetidos no cartão aberto; todo o resto sempre aparece em linhas separadas
-        var PRODUTOS_ACUMULAM = ["Corona Long Neck 330ml", "Coronita Long Neck 210ml", "Heineken 600ml", "Heineken Long Neck 330ml", "Heineken Zero Long Neck 330ml"];
+        var PRODUTOS_ACUMULAM = ["Corona Long Neck 330ml", "Coronita Long Neck 210ml", "Heineken 600ml", "Heineken Long Neck 330ml", "Heineken Zero Long Neck 330ml", "Original 600ml"];
         function produtoAcumula_(nome) { return PRODUTOS_ACUMULAM.indexOf(String(nome || '').trim()) >= 0; }
         function agruparItensParaExibicao(itens) {
             var mapa = {}, ordem = [];
