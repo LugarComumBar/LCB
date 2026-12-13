@@ -613,7 +613,17 @@
         }
         // quanto ainda falta cobrar dessa mesa (total dos itens em aberto, menos o que já foi pago por pessoa)
         function saldoMesaObj(m) {
-            return Math.max(0, totalMesaObj(m) - somaPessoasPagoMesa(m));
+            return Math.max(0, totalMesaObj(m) + coverValorMesaObj(m) - somaPessoasPagoMesa(m));
+        }
+        // valor do Cover Artístico pra essa comanda (0 se não estiver marcado, ou o recurso não estiver ativo) — mesmo cálculo do servidor (% ou fixo sobre o total dos itens)
+        function coverValorMesaObj(m) {
+            if (!(estado.coverConfig && estado.coverConfig.ativo)) return 0;
+            var idM = String(m.pessoa ? m.id : (m.idExibicao || m.id));
+            if (m.vip || ehVipInterno(idM)) return 0;
+            if ((estado.coverMarcadas || []).indexOf(idM) < 0) return 0;
+            var cfg = estado.coverConfig, base = totalMesaObj(m);
+            var v = cfg.tipo === 'fixo' ? cfg.valor : Math.round(base * (cfg.valor / 100) * 100) / 100;
+            return Math.max(0, v);
         }
 
         // ---- modo TESTE (login Queen): pedidos marcados com [TESTE] na observação, mostrados em roxo com a etiqueta TESTE ----
@@ -2336,7 +2346,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-E';
+        var VERSAO_SITE = '13/12-F';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -3552,7 +3562,7 @@
             m.itens.forEach(function(it) { c.itens.push({ produto: it.produto, qnt: it.qnt, preco: it.preco, obs: it.obs || '', pedidoEm: it.pedidoEm || '' }); c.total += it.qnt * it.preco; });
             if (ajuste && ajuste.parciais && ajuste.parciais.length) c.parciais = ajuste.parciais;
             var desc = Math.max(0, Number(ajuste && ajuste.desconto) || 0), cred = Math.max(0, Number(ajuste && ajuste.creditoUsar) || 0);
-            var coverAtivo = !!(estado.coverConfig && estado.coverConfig.ativo) && !m.vip && !ehVipInterno(m.id) && (estado.coverMarcadas || []).indexOf(String(m.id)) >= 0;
+            var coverAtivo = !!(estado.coverConfig && estado.coverConfig.ativo) && !m.vip && !ehVipInterno(c.mesa) && (estado.coverMarcadas || []).indexOf(c.mesa) >= 0;
             var coverPrev = 0, coverTxtPrev = '';
             if (coverAtivo) {
                 var cfgC = estado.coverConfig;
@@ -4527,13 +4537,14 @@
         // Painel lateral de uma comanda: lançar produtos, itens, imprimir e fechar (usado no Caixa e em Abertas)
         function htmlCoverCheckboxMesa_(mesaSel) {
             if (!(estado.coverConfig && estado.coverConfig.ativo)) return '';
-            if (mesaSel.vip || ehVipInterno(mesaSel.id)) return '';
-            var marcado = (estado.coverMarcadas || []).indexOf(String(mesaSel.id)) >= 0;
-            var ocupado = estado.coverEnviando === String(mesaSel.id);
+            var idM = String(mesaSel.pessoa ? mesaSel.id : (mesaSel.idExibicao || mesaSel.id));
+            if (mesaSel.vip || ehVipInterno(idM)) return '';
+            var marcado = (estado.coverMarcadas || []).indexOf(idM) >= 0;
+            var ocupado = estado.coverEnviando === idM;
             return '<label style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem; border-radius:0.5rem; margin-bottom:0.75rem; cursor:pointer; ' +
                 (marcado ? 'background:#16a34a; color:#fff; font-weight:800;' : 'background:#fff; border:2px solid #000; color:#000;') + '">' +
                 '<input type="checkbox" style="width:auto;" ' + (marcado ? 'checked' : '') + (ocupado ? ' disabled' : '') +
-                ' onchange="alternarCoverMesa(\'' + esc(mesaSel.id).replace(/'/g, "\\'") + '\', this.checked)">' +
+                ' onchange="alternarCoverMesa(\'' + esc(idM).replace(/'/g, "\\'") + '\', this.checked)">' +
                 '🎤 Cover Artístico' + (ocupado ? ' …' : '') +
             '</label>';
         }
@@ -4577,9 +4588,14 @@
             } catch (eAuto) {}
             var listaHtml = '';
             var valorTotalComanda = 0;
+            var coverValorPainel = coverValorMesaObj(mesaSel);
+            if (coverValorPainel > 0) {
+                valorTotalComanda += coverValorPainel;
+                listaHtml += '<div class="item-row"><div><strong>🎤 Cover Artístico</strong></div><strong>' + brl(coverValorPainel) + '</strong></div>';
+            }
 
             if (mesaSel.itens.length === 0) {
-                listaHtml = '<p style="text-align: center; padding: 1rem;">Nenhum item lançado.</p>';
+                listaHtml += coverValorPainel > 0 ? '' : '<p style="text-align: center; padding: 1rem;">Nenhum item lançado.</p>';
             } else {
                 var itensPainelOrd = itensOrdenados(mesaSel); // pedido mais novo sempre em cima, mesmo com itens já entregues
                 for (var j = 0; j < itensPainelOrd.length; j++) {
