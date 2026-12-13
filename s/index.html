@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '12/12-E';
+        var VERSAO_SITE = '13/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -4708,7 +4708,8 @@
                                 (descontosFin.length ? '<br>🏷️ Descontos dados: <b>' + brl(totalDescontosFin) + '</b> (' + descontosFin.map(function(f) { return esc(rotuloChave(f.mesa)) + ' -' + brl(f.descontoAplicado); }).join(', ') + ')' : '') +
                             '</div></div>' +
                             '<div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; color:#000; font-size:0.85rem;">' +
-                                (function() { var ligado = lerConfig('estacaoFundo', '0') === '1';
+                                (function() { if (!ehWindowsDispositivo_()) return ''; // só aparece em notebook Windows: iPad/celular nunca vê essa opção
+                                    var ligado = lerConfig('estacaoFundo', '0') === '1';
                                     return '<label style="display:flex; align-items:center; gap:0.4rem;" title="Este aparelho continua escutando e imprimindo a fila da impressora do bar, mesmo sem abrir a tela de estação (?estacao=1), em qualquer aba do sistema.">' +
                                         '<input type="checkbox" style="width:auto;" onchange="mudarEstacaoFundo(this)"' + (ligado ? ' checked' : '') + '>' +
                                         '<span id="lbl-fila-fundo" style="' + (ligado ? 'background:#16a34a;color:#fff;padding:0.25rem 0.6rem;border-radius:0.4rem;font-weight:bold;' : 'font-weight:bold;') + '">🖨️ PRONTO PARA IMPRIMIR</span>' +
@@ -4838,8 +4839,10 @@
         }
 
         // liga a fila de impressão em segundo plano neste aparelho (sem tela cheia), se a configuração estiver ligada
+        function ehWindowsDispositivo_() { return /Windows/i.test(navigator.userAgent || navigator.platform || ''); }
         function ligarFilaFundoSeConfigurado() {
             if (fundoFilaAtiva) return;
+            if (!ehWindowsDispositivo_()) return; // só notebook Windows pode imprimir em 2º plano (iPad/celular nunca)
             if (lerConfig('estacaoFundo', '0') === '1') {
                 fundoFilaAtiva = true;
                 iniciarFilaDeImpressao(null, null);
