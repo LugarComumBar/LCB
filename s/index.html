@@ -1610,7 +1610,7 @@
                 ' class="mesa-card" style="cursor:pointer; height:auto; gap:0.35rem; text-decoration:none; color:inherit;">' +
                 '<div style="font-size:1.6rem;">' + icone + '</div>' +
                 '<strong style="color:#000;">' + titulo + '</strong>' +
-                '<span style="font-size:0.78rem; color:#555;">' + desc + '</span>' +
+                '<span style="font-size:0.78rem; color:#000;">' + desc + '</span>' +
                 '</' + tag + '>';
         }
         function adminPaginaHtml() {
@@ -1640,8 +1640,8 @@
                         '<input id="cover-valor" type="text" inputmode="decimal" value="' + esc(U.valor || '') + '" ' + (podeCover ? '' : 'disabled') + ' oninput="estado.coverUi.valor=this.value"></label>' +
                 '</div>' +
                 (podeCover ? '<button onclick="salvarCoverConfig()" style="background:#22c55e; border:2px solid #000; margin-top:0.6rem; font-weight:800;"' + (U.salvando ? ' disabled' : '') + '>' + (U.salvando ? 'Salvando…' : '💾 Salvar') + '</button>'
-                    : '<p style="font-size:0.78rem; color:#666; margin-top:0.5rem;">Só o admin pode alterar.</p>') +
-                '<p style="font-size:0.75rem; color:#666; margin-top:0.6rem;">Quando ativo, cada comanda aberta ganha a opção "🎤 Cover Artístico" — marque só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
+                    : '<p style="font-size:0.78rem; color:#000; font-weight:bold; margin-top:0.5rem;">Só o admin pode alterar.</p>') +
+                '<p style="font-size:0.75rem; color:#000; margin-top:0.6rem;">Quando ativo, cada comanda aberta ganha a opção "🎤 Cover Artístico" — marque só depois que o cliente aprovar. O valor entra no fechamento com a descrição "Cover Artístico".</p>' +
             '</div>';
             return '<div><h2 style="color:#000; margin-bottom:0.75rem;">🛠️ ADMIN</h2>' +
                 '<div class="grid-cartoes">' + cards + '</div>' + coverBox + '</div>';
@@ -2336,7 +2336,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-C';
+        var VERSAO_SITE = '13/12-D';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
