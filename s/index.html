@@ -615,17 +615,21 @@
         function saldoMesaObj(m) {
             return Math.max(0, totalMesaObj(m) + coverValorMesaObj(m) - somaPessoasPagoMesa(m));
         }
-        // valor do Cover Artístico pra essa comanda (0 se não estiver marcado, ou o recurso não estiver ativo) — mesmo cálculo do servidor (% ou fixo sobre o total dos itens)
+        // quantidade marcada do Cover pra essa mesa (ex.: 6 pessoas = x6); 1 se não informada
+        function coverQtdMesaObj_(idM) {
+            return Math.max(1, Math.round(Number((estado.coverQtds || {})[idM]) || 1));
+        }
+        // valor do Cover Artístico pra essa comanda (0 se não estiver marcado, ou o recurso não estiver ativo) — mesmo cálculo do servidor (% ou fixo sobre o total dos itens, x quantidade marcada)
         function coverValorMesaObj(m) {
             if (!(estado.coverConfig && estado.coverConfig.ativo)) return 0;
             var idM = String(m.pessoa ? m.id : (m.idExibicao || m.id));
             if (m.vip || ehVipInterno(idM)) return 0;
             if ((estado.coverMarcadas || []).indexOf(idM) < 0) return 0;
             var cfg = estado.coverConfig, base = totalMesaObj(m);
-            var v = cfg.tipo === 'fixo' ? cfg.valor : Math.round(base * (cfg.valor / 100) * 100) / 100;
-            return Math.max(0, v);
+            var unit = cfg.tipo === 'fixo' ? cfg.valor : Math.round(base * (cfg.valor / 100) * 100) / 100;
+            return Math.max(0, Math.round(unit * coverQtdMesaObj_(idM) * 100) / 100);
         }
-        // prévia do valor do Cover pra mostrar na lista de produtos (antes de marcar); mesmo cálculo, sem exigir que já esteja marcado
+        // prévia do valor do Cover pra mostrar na lista de produtos (antes de marcar); mesmo cálculo, sem exigir que já esteja marcado — valor por UNIDADE (a Qtd do formulário multiplica)
         function coverValorPreview_(m) {
             if (!(estado.coverConfig && estado.coverConfig.ativo)) return 0;
             var idM = String(m.pessoa ? m.id : (m.idExibicao || m.id));
@@ -935,6 +939,7 @@
                         if (data.pagamentosParciais) estado.pagamentosParciaisPorMesa = data.pagamentosParciais;
                         if (data.coverConfig) estado.coverConfig = data.coverConfig;
                         if (data.coverMarcadas) estado.coverMarcadas = data.coverMarcadas;
+                        if (data.coverQtds) estado.coverQtds = data.coverQtds;
                         if (data.usuario) { estado.usuario = data.usuario; estado.versao = data.versao || 'antiga'; atualizarUsuario(); }
                         if (data.pedidos) {
                             limparFechando(data.pedidos);
@@ -985,7 +990,7 @@
                             // nada mudou desde a última consulta? não refaz a tela (poupa o iPad e evita piscar)
                             var sigNova = JSON.stringify([data.pedidos, CARDAPIO, data.frequentes, data.clientes, data.telefones, data.usuario, estado.versao,
                                 (estado.finPend || []).length, (estado.cancelPend || []).length, Object.keys(estado.fechando || {}).length, Object.keys(estado.vrOcultas || {}).length,
-                                estado.pessoasNovas.length, estado.mesasNovas.length, estado.abaAtiva, estado.mesaSelecionadaId, estado.coverConfig, estado.coverMarcadas]);
+                                estado.pessoasNovas.length, estado.mesasNovas.length, estado.abaAtiva, estado.mesaSelecionadaId, estado.coverConfig, estado.coverMarcadas, estado.coverQtds]);
                             if (sigNova === estado.sigUlt && !estado.renderPend) return;
                             estado.sigUlt = sigNova;
                             processarPedidos();
@@ -2250,7 +2255,7 @@
                 var coverPrev = coverValorPreview_(mesaAtual);
                 if (coverPrev > 0 && !coverJaMarcado) {
                     var coverNomeOp = (estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico';
-                    lista.push({ nome: '__COVER__', bg: '#22c55e', texto: '🎤 ' + coverNomeOp + ' - ' + brl(coverPrev) });
+                    lista.push({ nome: '__COVER__', bg: '#22c55e', texto: '🎤 ' + coverNomeOp + ' - ' + brl(coverPrev) + ' (por pessoa — use a Qtd abaixo p/ multiplicar)' });
                 }
             }
             for (var c = 0; c < CARDAPIO.length; c++) {
@@ -2370,7 +2375,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-I';
+        var VERSAO_SITE = '13/12-J';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2944,6 +2949,15 @@
         }
         function htmlCartaoAberto(ma) {
             var linhasAb = '';
+                        var coverValorAb = coverValorMesaObj(ma);
+                        if (coverValorAb > 0) {
+                            var idMAb = String(ma.pessoa ? ma.id : (ma.idExibicao || ma.id));
+                            var coverNomeAb = (estado.coverConfig && estado.coverConfig.nome) || 'Cover Artístico';
+                            linhasAb += '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.85rem; font-weight:bold;"><span>🎤 ' + esc(coverNomeAb) + '</span>' +
+                                '<span style="display:flex; align-items:center; gap:0.4rem;">' + brl(coverValorAb) +
+                                (ehCont() ? '' : '<button type="button" onclick="event.stopPropagation(); alternarCoverMesa(\'' + esc(idMAb).replace(/'/g, "\\'") + '\', false)" title="Remover ' + esc(coverNomeAb) + '" style="background:#fff; border:2px solid #000; padding:0.1rem 0.4rem; font-size:0.75rem;">✕</button>') +
+                                '</span></div>';
+                        }
                         var itensAbOrd = agruparItensParaExibicao(itensOrdenados(ma)); // pedido mais novo sempre em cima, produtos repetidos somados
                         for (var li = 0; li < itensAbOrd.length; li++) {
                             var ia = itensAbOrd[li];
@@ -2993,13 +3007,15 @@
             var idAlvo = ov ? ov.id : estado.mesaSelecionadaId;
             if (!idAlvo) return;
 
-            if (!ov && estado.produtoSelecionadoCache === '__COVER__') { // "produto" especial: não é item de verdade, marca o Cover Artístico
+            if (!ov && estado.produtoSelecionadoCache === '__COVER__') { // "produto" especial: não é item de verdade, marca o Cover (usa a mesma Qtd do formulário, ex.: 6 pessoas = x6)
                 var mesaCover = acharMesa(idAlvo);
                 if (!mesaCover) return;
                 var idMCover2 = String(mesaCover.pessoa ? mesaCover.id : (mesaCover.idExibicao || mesaCover.id));
+                var qtdCover = Math.max(1, Math.round(Number(estado.quantidadeCache) || 1));
                 estado.produtoSelecionadoCache = '';
                 estado.buscaProdutoCache = '';
-                alternarCoverMesa(idMCover2, true);
+                estado.quantidadeCache = 1;
+                alternarCoverMesa(idMCover2, true, qtdCover);
                 return;
             }
 
@@ -3603,9 +3619,10 @@
             var coverAtivo = !!(estado.coverConfig && estado.coverConfig.ativo) && !m.vip && !ehVipInterno(c.mesa) && (estado.coverMarcadas || []).indexOf(c.mesa) >= 0;
             var coverPrev = 0, coverTxtPrev = '';
             if (coverAtivo) {
-                var cfgC = estado.coverConfig;
-                coverPrev = cfgC.tipo === 'fixo' ? cfgC.valor : Math.round(c.total * (cfgC.valor / 100) * 100) / 100;
-                coverTxtPrev = cfgC.tipo === 'fixo' ? 'fixo' : (String(cfgC.valor).replace('.', ',') + '% do consumo');
+                var cfgC = estado.coverConfig, qtdC = coverQtdMesaObj_(c.mesa);
+                var unitC = cfgC.tipo === 'fixo' ? cfgC.valor : Math.round(c.total * (cfgC.valor / 100) * 100) / 100;
+                coverPrev = Math.round(unitC * qtdC * 100) / 100;
+                coverTxtPrev = (cfgC.tipo === 'fixo' ? 'fixo' : (String(cfgC.valor).replace('.', ',') + '% do consumo')) + (qtdC > 1 ? (' x' + qtdC) : '');
             }
             if (desc || cred || coverPrev > 0) {
                 c.bruto = c.total;
@@ -4573,19 +4590,22 @@
         }
 
         // Painel lateral de uma comanda: lançar produtos, itens, imprimir e fechar (usado no Caixa e em Abertas)
-        function alternarCoverMesa(id, marcar) {
+        function alternarCoverMesa(id, marcar, qtd) {
             if (estado.coverEnviando) return;
+            qtd = Math.max(1, Math.round(Number(qtd) || 1));
             estado.coverEnviando = String(id);
             estado.coverMarcadas = estado.coverMarcadas || [];
-            if (marcar) { if (estado.coverMarcadas.indexOf(String(id)) < 0) estado.coverMarcadas.push(String(id)); }
-            else { estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); }); }
+            estado.coverQtds = estado.coverQtds || {};
+            if (marcar) { if (estado.coverMarcadas.indexOf(String(id)) < 0) estado.coverMarcadas.push(String(id)); estado.coverQtds[String(id)] = qtd; }
+            else { estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); }); delete estado.coverQtds[String(id)]; }
             renderizar();
-            fetch(API_URL + '?acao=' + (marcar ? 'cover_marcar' : 'cover_desmarcar') + '&mesa=' + encodeURIComponent(id))
+            fetch(API_URL + '?acao=' + (marcar ? 'cover_marcar' : 'cover_desmarcar') + '&mesa=' + encodeURIComponent(id) + (marcar ? '&qtd=' + qtd : ''))
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     estado.coverEnviando = null;
                     if (r && r.result === 'success') {
                         if (r.coverMarcadas) estado.coverMarcadas = r.coverMarcadas; // lista oficial do servidor: evita desencontro com outra atualização em andamento
+                        if (r.coverQtds) estado.coverQtds = r.coverQtds;
                     } else {
                         // servidor não confirmou: desfaz o otimista
                         if (marcar) estado.coverMarcadas = estado.coverMarcadas.filter(function(x) { return x !== String(id); });
