@@ -2267,7 +2267,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '12/12-D';
+        var VERSAO_SITE = '12/12-E';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
@@ -2820,10 +2820,16 @@
             for (var i = 0; i < m.itens.length; i++) if (m.itens[i].statusPreparo !== 'entregue') return true;
             return false;
         }
+        // produtos que podem somar em 1 linha quando repetidos no cartão aberto; todo o resto sempre aparece em linhas separadas
+        var PRODUTOS_ACUMULAM = ["Corona Long Neck 330ml", "Coronita Long Neck 210ml", "Heineken 600ml", "Heineken Long Neck 330ml", "Heineken Zero Long Neck 330ml"];
+        function produtoAcumula_(nome) { return PRODUTOS_ACUMULAM.indexOf(String(nome || '').trim()) >= 0; }
         function agruparItensParaExibicao(itens) {
             var mapa = {}, ordem = [];
-            (itens || []).forEach(function(it) {
-                var chave = it.produto + '|' + (it.obs || '') + '|' + (it.statusPreparo || 'pendente') + '|' + (it.teste ? '1' : '0');
+            (itens || []).forEach(function(it, idx) {
+                var acumula = produtoAcumula_(it.produto);
+                var chave = acumula
+                    ? (it.produto + '|' + (it.obs || '') + '|' + (it.statusPreparo || 'pendente') + '|' + (it.teste ? '1' : '0'))
+                    : ('solo|' + it.idItem + '|' + idx); // não está na lista: nunca junta com outro lançamento, cada um fica na sua linha
                 if (!mapa[chave]) {
                     mapa[chave] = { produto: it.produto, obs: it.obs || '', statusPreparo: it.statusPreparo || 'pendente', teste: !!it.teste, qnt: 0, ids: [] };
                     ordem.push(chave);
