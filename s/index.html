@@ -1436,18 +1436,21 @@
             var itensJson = JSON.stringify(ed.itens.map(function(it) {
                 return { produto: it.produto, qnt: it.qnt, obs: it.obs || '', pedidoEm: it.pedidoEm || '', precoUnit: (it.precoUnit != null && it.precoUnit > 0) ? it.precoUnit : 0 };
             }));
-            var qs = '?acao=editar_comanda_fechada' +
-                '&separador=' + encodeURIComponent(ed.sep || '') +
-                '&mesa=' + encodeURIComponent(ed.mesa) +
-                '&tchau=' + encodeURIComponent(ed.tchau) +
-                '&itens=' + encodeURIComponent(itensJson) +
-                '&forma=' + encodeURIComponent(ed.forma || '') +
-                '&forma_livre=' + encodeURIComponent(ed.livre || '') +
-                '&desconto=' + encodeURIComponent(String(descontoValor || 0)) +
-                '&acrescimo=' + encodeURIComponent(String(acrescimoValor || 0)) +
-                '&creditoUsar=' + encodeURIComponent(String(ed.creditoUsar || 0)) +
-                '&motivo=' + encodeURIComponent(ed.motivo || '');
-            fetch(API_URL + qs)
+            // POST (não GET): comanda com muitos itens faz "itens" grande demais pra URL (dava "Falha de conexão ao salvar a edição")
+            var corpo = {
+                acao: 'editar_comanda_fechada',
+                separador: ed.sep || '',
+                mesa: ed.mesa,
+                tchau: ed.tchau,
+                itens: itensJson,
+                forma: ed.forma || '',
+                forma_livre: ed.livre || '',
+                desconto: String(descontoValor || 0),
+                acrescimo: String(acrescimoValor || 0),
+                creditoUsar: String(ed.creditoUsar || 0),
+                motivo: ed.motivo || ''
+            };
+            fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(corpo) })
                 .then(function(res) { return res.json(); })
                 .then(function(r) {
                     ed.salvando = false;
@@ -2375,7 +2378,7 @@
 
         // ---------- GAME (segredo): em "+ Nova comanda" digite 1337 no número e GAME no nome ----------
         // ---------- atualização automática do aplicativo (iPad): compara a versão do site no servidor e recarrega sozinho ----------
-        var VERSAO_SITE = '13/12-J';
+        var VERSAO_SITE = '22/12-A';
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('/service-worker.js').catch(function () {});
